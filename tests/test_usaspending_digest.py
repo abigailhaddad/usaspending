@@ -164,7 +164,9 @@ def test_render_lead_floors_and_standing_facts():
     # contracts: new awards 2 vs 1 and terminations 1 vs 1 are under the count floors; new contract obligations
     # $7.0B vs $5.0B (x1.4); assistance $15B vs $3B (x5.0, the largest)
     assert render.lead(f) == ("The biggest change in USAspending's November 2026 award data: new assistance "
-                              "obligations, $16.0 billion, up from $3.0 billion in the October release.")
+                              "obligations, $16.0 billion, up from $3.0 billion in the October release."
+                              " The October release was the first after the fiscal year ended Sept. 30, so changes from it "
+                              "partly reflect year-end spending.")
     b = render.bullets(f)
     assert b[0].startswith("**Contracts:** $7.0 billion obligated in 6 new transactions, up $2.0 billion from the "
                            "October release.")
@@ -239,3 +241,10 @@ def test_explicit_send_refused_when_stale(monkeypatch, tmp_path):
     with pytest.raises(SystemExit) as e:
         run.main(["--release", "20261106", "--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")])
     assert e.value.code == 2
+
+
+def test_year_end_note():
+    from usaspending_digest import render
+    assert "first after the fiscal year ended Sept. 30" in render.year_end_note({"datestamp": "20261106", "prev_datestamp": "20261006"})
+    assert "This is the first release after" in render.year_end_note({"datestamp": "20261006", "prev_datestamp": "20260906"})
+    assert render.year_end_note({"datestamp": "20261206", "prev_datestamp": "20261106"}) == ""

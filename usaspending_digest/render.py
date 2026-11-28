@@ -106,7 +106,19 @@ def lead(f: dict) -> str:
         return f"USAspending's {m} award data is out, with no large changes from the {pm} release."
     _, _, ph, a, b, kind = max(cands, key=lambda c: (c[0], c[1]))
     return (f"The biggest change in USAspending's {m} award data: {ph}, {_fmt(a, kind)}, "
-            f"{'up' if a > b else 'down'} from {_fmt(b, kind)} in the {pm} release.")
+            f"{'up' if a > b else 'down'} from {_fmt(b, kind)} in the {pm} release." + year_end_note(f))
+
+
+def year_end_note(f: dict) -> str:
+    """Month-to-month changes swing around the fiscal year's end (Sept. 30); say so when either release is the first
+    after it, since there is no year-earlier release to compare with."""
+    if releases.ds_date(f["prev_datestamp"]).month == 10:
+        return (f" The {releases.month_name(f['prev_datestamp'])} release was the first after the fiscal year ended "
+                "Sept. 30, so changes from it partly reflect year-end spending.")
+    if releases.ds_date(f["datestamp"]).month == 10:
+        return (" This is the first release after the fiscal year ended Sept. 30, so changes partly reflect year-end "
+                "spending.")
+    return ""
 
 
 def _move(a: float, b: float, pm: str, kind: str = "dollars") -> str:

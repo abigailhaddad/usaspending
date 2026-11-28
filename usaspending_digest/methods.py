@@ -50,7 +50,9 @@ The email is written entirely by code; no AI is used. The opening names the larg
 contract and assistance obligations, deobligations, new awards, contract terminations, and the agencies with the \
 biggest rise and fall (dollar changes of at least $1 billion, from at least $250 million; count changes of at \
 least 100, from at least 20). The bullets give each change from last month, and say which agency obligated the \
-most only when that changed. Code: github.com/abigailhaddad/usaspending (usaspending_digest/).
+most only when that changed. When either release is the first after the fiscal year ends on Sept. 30, the \
+opening says so: month-to-month changes then partly reflect year-end spending, and there is no year-earlier release \
+to compare with. Code: github.com/abigailhaddad/usaspending (usaspending_digest/).
 """
 
 

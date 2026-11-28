@@ -25,8 +25,9 @@ What "new" means: a transaction (USAspending's transaction unique key) in this m
 month's, less rows USAspending re-published under a new key. Those are rows whose new key repeats a row already in \
 last month's files on award, modification number, action date and amount, and contract rows dropped by the same \
 rule the dataset's serve layer uses for USAspending's November 2026 reload, when it added a second copy of about \
-15,600 Defense contract transactions that FPDS records once \
-(github.com/fedspendingtransparency/usaspending-api/issues/4855). The email says how many rows it set aside. Only \
+15,600 FY2026 Defense contract transactions that FPDS records once \
+(github.com/fedspendingtransparency/usaspending-api/issues/4855); the same reload added about 19,200 more to the \
+FY2025 file, which the email's totals don't read. The email says how many rows it set aside. Only \
 the two fiscal years above are read, so late reports dated in older fiscal years are not included.
 
 Rows identical to another row: each month the job also lists every row in that month's files that is identical to \

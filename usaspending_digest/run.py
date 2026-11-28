@@ -41,7 +41,7 @@ def build(datestamp: str, cache: Path, root: Path, out: Path) -> dict:
     d = duplicates.write(con, plan, root, out)
     log({k: v for k, v in d.items() if k != "by_product"})
     f["duplicates_report"] = {"url": duplicates.report_url(datestamp), "alarm": d["alarm"],
-                              "by_product": d["by_product"]}
+                              "by_product": d["by_product"], "extra": plan["extra"]}
     return {"facts": f, "subject": render.subject(f), "body": render.body(f), "edition": releases.edition(datestamp)}
 
 

@@ -247,8 +247,11 @@ def duplicate_note(f: dict) -> str:
         kinds = ("second_copy", "same_key", "same_action")
         rows = sum(s[k]["n"] for s in rep["by_product"].values() for k in kinds)
         net = sum(s[k]["net"] for s in rep["by_product"].values() for k in kinds)
+        extra = " and ".join(f"FY{fy} {prod}" for prod, fy in rep.get("extra", []))
+        where = (f"this release's files (including the {extra} file{'s' if ' and ' in extra else ''}, which USAspending "
+                 "also regenerated and the totals above don't cover)" if extra else "this release's files")
         if rows:
-            out += (f" In all, this release's files have {n(rows)} rows ({signed(net)}) identical to another row; "
+            out += (f" In all, {where} have {n(rows)} rows ({signed(net)}) identical to another row; "
                     f"each is listed in the [duplicates report]({rep['url']}).")
     return out
 

@@ -288,6 +288,9 @@ def test_report_files_and_alarm(tmp_path):
     assert ("In all, this release's files have 2 rows ($5.0 billion) identical to another row; each is listed in the "
             "[duplicates report](https://github.com/abigailhaddad/usaspending/blob/main/reports/duplicates/"
             "20261106.md).") in note
+    f["duplicates_report"]["extra"] = [("contracts", 2025)]
+    assert ("In all, this release's files (including the FY2025 contracts file, which USAspending also regenerated "
+            "and the totals above don't cover) have 2 rows") in render.note(f)
 
 
 def test_extra_years_in_the_plan():

@@ -11,8 +11,8 @@ cost are separate columns), so they add nothing to the dollar totals.
 RELOAD_WINDOWS: a contract row last modified inside a window whose award/modification/date/amount group has an
 older copy; each window checked against FPDS) or (b) a new key that repeats a previous-release row on award,
 modification number, action date and amount. USAspending sometimes re-publishes a transaction under a new key (in
-November 2026, about 15,600 Defense contract rows); counting those as new would count the money twice. Also left
-out: extra copies of a transaction key that appears more than once in the release (one copy is kept). New rows
+November 2026, about 15,600 FY2026 Defense contract rows, and about 19,200 in FY2025, which this doesn't read);
+counting those as new would count the money twice. Also left out: extra copies of a transaction key that appears more than once in the release (one copy is kept). New rows
 identical to another new row (award, modification, date, amount) are counted; duplicates.py explains why and writes
 every such row to the duplicates report.
 

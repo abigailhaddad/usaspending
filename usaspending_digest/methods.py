@@ -31,6 +31,11 @@ and assistance transactions, new awards, deobligations and contract terminations
 ([usaspending_digest/render.py]({G}/usaspending_digest/render.py))
 - Checks: an email is sent only for a new archive month that has not been sent \
 ([usaspending_digest/run.py]({G}/usaspending_digest/run.py))
+- Caveat: USAspending sometimes reloads data and adds second copies of rows it already published; the email sets \
+those aside and says how many, and every month's repeated rows are listed in \
+[reports/duplicates/](https://github.com/abigailhaddad/usaspending/tree/main/reports/duplicates)
+- Caveat: agencies report late, so a month's new transactions are spread over many months of action dates; the \
+email compares them only with the previous month's new transactions
 """
 
 

@@ -17,7 +17,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import facts, posts, releases, render, snapshot
+from . import duplicates, facts, posts, releases, render, snapshot
 
 MAX_AGE_DAYS = 14
 
@@ -26,16 +26,22 @@ def log(x) -> None:
     print(json.dumps(x, default=str), file=sys.stderr)
 
 
-def build(datestamp: str, cache: Path, root: Path) -> dict:
+def build(datestamp: str, cache: Path, root: Path, out: Path) -> dict:
     history = releases.manifest_history(root)
     fys = releases.release_fys(datestamp)
-    versions = {(p, fy): releases.hf_versions(p, fy) for p in releases.PRODUCTS for fy in fys}
+    want = [(p, fy) for p in releases.PRODUCTS for fy in fys] + releases.extra_fys(datestamp, history)
+    versions = {(p, fy): releases.hf_versions(p, fy) for p, fy in want}
     plan = releases.plan(datestamp, history, versions)
     log({"release": datestamp, "prev": plan["prev"], "prev2": plan["prev2"], "problems": plan["problems"],
+         "extra": plan["extra"], "extra_problems": plan["extra_problems"],
          "copies": {f"{r}/{p}/{fy}": c.commit for (r, p, fy), c in plan["copies"].items()}})
     con = snapshot.connect()
     snapshot.views(con, plan, cache)
     f = facts.compute(con, plan)
+    d = duplicates.write(con, plan, root, out)
+    log({k: v for k, v in d.items() if k != "by_product"})
+    f["duplicates_report"] = {"url": duplicates.report_url(datestamp), "alarm": d["alarm"],
+                              "by_product": d["by_product"]}
     return {"facts": f, "subject": render.subject(f), "body": render.body(f), "edition": releases.edition(datestamp)}
 
 
@@ -75,8 +81,8 @@ def main(argv=None) -> int:
         ap.error(f"refusing to send {ds}: only the newest release ({newest}), unsent and under "
                  f"{MAX_AGE_DAYS} days old, is ever sent")
 
-    e = build(ds, a.cache, a.root)
     a.out.mkdir(parents=True, exist_ok=True)
+    e = build(ds, a.cache, a.root, a.out)
     (a.out / f"{ds}_facts.json").write_text(json.dumps(e["facts"], indent=1, default=str))
     (a.out / f"{ds}_usaspending.md").write_text(e["subject"] + "\n\n" + e["body"])
     log({"file": str(a.out / f"{ds}_usaspending.md")})

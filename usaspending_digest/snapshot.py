@@ -68,17 +68,33 @@ def connect() -> duckdb.DuckDBPyConnection:
     return con
 
 
+def archive_name(copy: releases.Copy) -> str:
+    """The USAspending archive file a copy came from, e.g. FY2026_All_Contracts_Full_20261106.zip."""
+    return f"FY{copy.fy}_All_{copy.product.capitalize()}_Full_{copy.datestamp}.zip"
+
+
+def _view(con, name: str, files: list[tuple[str, str]], p: str) -> None:
+    """<name>_raw: every row as published, with source_file (the archive file it came from); <name>: the same rows
+    less the contract transactions USAspending re-published inside a reload window (compact_serve.RELOAD_WINDOWS, the
+    rule the serve layer uses, each window checked against FPDS)."""
+    sel = " UNION ALL BY NAME ".join(f"SELECT *, '{label}' AS source_file FROM read_parquet('{f}')" for f, label in files)
+    con.execute(f"CREATE OR REPLACE VIEW {name}_raw AS {sel}")
+    dedup = reload_dedupe_select(f"{name}_raw") if p == "contracts" else f"SELECT * FROM {name}_raw"
+    con.execute(f"CREATE OR REPLACE VIEW {name} AS {dedup}")
+
+
 def views(con: duckdb.DuckDBPyConnection, plan: dict, cache: Path) -> None:
-    """Two views per (role, product) over both fiscal years: <role>_<product>_raw, every row as published, and
-    <role>_<product>, the same rows less the contract transactions USAspending re-published inside a reload window
-    (compact_serve.RELOAD_WINDOWS, the rule the serve layer uses, each window checked against FPDS)."""
+    """Two views per (role, product) over both fiscal years (see _view): cur, prev and prev2. For each other fiscal
+    year whose file also carries this release's datestamp (plan["extra"]), xcur_<product><fy> and xprev_<product><fy>
+    (that file's previous copy), read only by the duplicates report."""
     for role in ("cur", "prev", "prev2"):
         for p in releases.PRODUCTS:
             cps = [plan["copies"].get((role, p, fy)) for fy in plan["fys"]]
             if any(c is None for c in cps):
                 continue
             cols = MATCH_COLUMNS[p] if role == "prev2" else COLUMNS[p]
-            files = [str(fetch(con, c, cache, cols)) for c in cps]
-            con.execute(f"CREATE OR REPLACE VIEW {role}_{p}_raw AS SELECT * FROM read_parquet({files!r})")
-            sel = reload_dedupe_select(f"{role}_{p}_raw") if p == "contracts" else f"SELECT * FROM {role}_{p}_raw"
-            con.execute(f"CREATE OR REPLACE VIEW {role}_{p} AS {sel}")
+            _view(con, f"{role}_{p}", [(str(fetch(con, c, cache, cols)), archive_name(c)) for c in cps], p)
+    for p, fy in plan.get("extra", []):
+        for role in ("xcur", "xprev"):
+            c = plan["copies"][(role, p, fy)]
+            _view(con, f"{role}_{p}{fy}", [(str(fetch(con, c, cache, COLUMNS[p])), archive_name(c))], p)

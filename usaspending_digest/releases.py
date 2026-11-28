@@ -194,7 +194,9 @@ def plan(datestamp: str, history: list[dict], versions: dict[tuple[str, int], li
     (prev2, for the previous release's own changes). All three use this release's two fiscal years, so every
     comparison covers the same transactions.
 
-    prev is the datestamp just before this one among those files. A fiscal year with no file at prev or prev2 counts
+    prev is the datestamp just before this one among those files. "extra" lists other years' files that carry this
+    datestamp (extra_fys), each with its own previous copy (roles xcur, xprev); a problem there goes in
+    extra_problems (the duplicates report lists it) and doesn't stop the email. A fiscal year with no file at prev or prev2 counts
     as empty only if that year had not started by then; otherwise the mirror missed a cycle and that comparison is
     marked unavailable."""
     fys = release_fys(datestamp)
@@ -223,4 +225,33 @@ def plan(datestamp: str, history: list[dict], versions: dict[tuple[str, int], li
                     continue
                 v = match(c, versions[(p, fy)])
                 out["copies"][(role, p, fy)] = Copy(p, fy, ds, v.commit, int(c.get("rows") or 0))
+    out["extra"], out["extra_problems"] = [], []
+    for p, fy in extra_fys(datestamp, history):
+        hist = copies(history, p, fy)
+        earlier = sorted(d for d in hist if d < datestamp)
+        try:
+            if not earlier or (p, fy) not in versions:
+                raise LookupError(f"no earlier {p} FY{fy} copy to compare {datestamp}'s with")
+            got = {role: (ds, match(hist[ds], versions[(p, fy)])) for role, ds in (("xcur", datestamp),
+                                                                                  ("xprev", earlier[-1]))}
+        except LookupError as e:
+            out["extra_problems"].append(str(e))
+            continue
+        for role, (ds, v) in got.items():
+            out["copies"][(role, p, fy)] = Copy(p, fy, ds, v.commit, int(hist[ds].get("rows") or 0))
+        out["extra"].append((p, fy))
+    return out
+
+
+def extra_fys(datestamp: str, history: list[dict]) -> list[tuple[str, int]]:
+    """(product, fiscal year) of All files outside the release's two years that also carry its datestamp: USAspending
+    sometimes regenerates an older year in the same cycle (FY2025 in November 2026). Only the duplicates report reads
+    them."""
+    fys = release_fys(datestamp)
+    keys = {k for m in history for k in m if k.endswith("/All")}
+    out = []
+    for p in PRODUCTS:
+        for fy in sorted(int(k.split("/")[1]) for k in keys if k.startswith(p + "/")):
+            if fy not in fys and datestamp in copies(history, p, fy):
+                out.append((p, fy))
     return out

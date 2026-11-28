@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from usaspending_archive.compact_serve import reload_dedupe_select
-from usaspending_digest import facts, methods, posts, releases, render, run
+from usaspending_digest import duplicates, facts, methods, posts, releases, render, run
 from usaspending_digest.releases import Copy, Version
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,6 +99,7 @@ def table(con, name, cols, rows):
     con.execute(f"ALTER TABLE {name} ALTER federal_action_obligation TYPE DOUBLE")
     con.execute(f"ALTER TABLE {name} ALTER action_date TYPE DATE")
     con.execute(f"ALTER TABLE {name} ALTER last_modified_date TYPE DATE")
+    con.execute(f"ALTER TABLE {name} ADD COLUMN source_file VARCHAR DEFAULT '{name}.zip'")
 
 
 def sample_con():
@@ -157,6 +158,151 @@ def test_facts_new_republished_awards_terminations():
     ca = f["cur"]["assistance"]
     assert ca["n"] == 3 and ca["new_awards"] == {"n": 1, "amount": 7e9}    # the aggregate record isn't an award
     assert f["agency_names"]["097"] == "Department of Defense"
+
+
+def two_releases(cur_c, prev_c, cur_a=(), prev_a=()):
+    """cur/prev views for one pair of releases (no prev2)."""
+    con = duckdb.connect()
+    for role, cc, aa in (("cur", cur_c, cur_a), ("prev", prev_c, prev_a)):
+        table(con, f"{role}_contracts_raw", CCOLS, list(cc))
+        table(con, f"{role}_assistance_raw", ACOLS, list(aa))
+        con.execute(f"CREATE VIEW {role}_contracts AS {reload_dedupe_select(f'{role}_contracts_raw')}")
+        con.execute(f"CREATE VIEW {role}_assistance AS SELECT * FROM {role}_assistance_raw")
+    return con
+
+
+def dups(con, p):
+    t = facts._new(con, p, f"cur_{p}", f"prev_{p}", "cur")
+    return t, duplicates.summary(con, duplicates.build(con, p, t, f"cur_{p}", f"prev_{p}", f"dups_{p}"))
+
+
+def test_exact_copies_within_a_release_keep_one():
+    """A key twice in one release's files (identical rows): one copy counted, the other left out and reported."""
+    old = c("k0", "CONT_AWD_OLD1_9700", "0", 10.0)
+    row = c("k1", "CONT_AWD_NEW1_9700", "0", 7e6)
+    con = two_releases([old, row, row, old], [old])
+    t, s = dups(con, "contracts")
+    assert con.execute(f"SELECT count(*), sum(federal_action_obligation) FROM {t} WHERE counted").fetchone() == (1, 7e6)
+    assert s["same_key"] == {"n": 2, "net": 7e6 + 10.0, "gross": 7e6 + 10.0, "groups": 2, "n_counted": 0,
+                             "net_counted": 0.0}
+    copies = con.execute("SELECT transaction_key, copy, in_email_totals FROM dups_contracts WHERE kind = 'same_key' "
+                         "ORDER BY 1, 2").fetchall()
+    assert copies == [("k0", "first copy", None), ("k0", "same key again", None),       # not new: no email flag
+                      ("k1", "first copy", True), ("k1", "same key again", False)]
+
+
+def test_contract_rows_repeating_another_new_row_are_counted_and_reported():
+    """Two new keys, same award/modification/date/amount: FPDS keeps separate records (transaction numbers 14 and 16)
+    for many such pairs, so both are counted, and the pair is reported."""
+    a1 = c("9700_-NONE-_N0010424CK017_P00016_-NONE-_14", "CONT_AWD_N0010424CK017_9700", "P00016", 0.0)
+    a2 = c("9700_-NONE-_N0010424CK017_P00016_-NONE-_16", "CONT_AWD_N0010424CK017_9700", "P00016", 0.0)
+    b1 = c("x_4", "CONT_AWD_FA850416F0003_9700", "P00010", -4268.0)
+    b2 = c("x_5", "CONT_AWD_FA850416F0003_9700", "P00010", -4268.0)
+    con = two_releases([a1, a2, b1, b2], [])
+    t, s = dups(con, "contracts")
+    assert con.execute(f"SELECT count(*) FROM {t} WHERE counted").fetchone()[0] == 4
+    assert (s["same_action"]["n"], s["same_action"]["groups"], s["same_action"]["n_counted"]) == (2, 2, 2)
+    assert s["same_action"]["net"] == -4268.0
+    kept = con.execute("SELECT transaction_key FROM dups_contracts WHERE copy = 'kept' ORDER BY 1").fetchall()
+    assert kept == [(a1[0],), ("x_4",)]                                                 # the lowest key is kept
+
+
+def test_assistance_actions_on_one_award_one_day_same_amount_are_counted():
+    """Assistance: several real actions on one award, one day, one amount (different URIs or CFDA lines, as in HHS's
+    $0 continuation rows and FEMA's 01CPX... records). All counted; reported as repeating another new row."""
+    rows = [a(f"7523_NU2GGH002456_NU2GGH002456-{i}_93.{n}_14", "ASST_NON_NU2GGH002456_075", 0.0, at="EX")
+            for i, n in ((178533091, "067"), (210552359, "283"), (311, "067"))]
+    rows += [a(f"7022_4339DRPRP00000001_01CPX27000{i}_97.036_8045", "ASST_NON_4339DRPRP00000001_070", -899999.99,
+               at="C1") for i in (58686, 59654)]
+    con = two_releases([], [], rows, [])
+    t, s = dups(con, "assistance")
+    assert con.execute(f"SELECT count(*), sum(federal_action_obligation) FROM {t} WHERE counted").fetchone() == \
+        (5, pytest.approx(-1799999.98))
+    assert (s["same_action"]["n"], s["same_action"]["groups"], s["same_action"]["n_counted"]) == (3, 2, 3)
+    assert not duplicates.EXCLUDE_SAME_ACTION["assistance"]
+
+
+def test_reload_repeated_within_one_release_is_caught():
+    """USAspending's November 2026 reload, but with both copies landing in the same release: 1,200 Defense contract
+    rows, each under two new keys with the same award, modification, date and amount, the second copy last modified
+    outside any known reload window. Nothing drops them, so they are counted, but the report lists every pair and the
+    alarm is raised."""
+    cur = []
+    for i in range(1200):
+        award = f"CONT_AWD_W{i:05d}26C0001_9700"
+        cur += [c(f"9700_-NONE-_W{i:05d}26C0001_0_-NONE-_2", award, "0", 1e6, lm="2026-12-01"),
+                c(f"9700_-NONE-_W{i:05d}26C0001_0_-NONE-_14", award, "0", 1e6, lm="2027-01-05")]
+    con = two_releases(cur, [])
+    t, s = dups(con, "contracts")
+    assert (s["same_action"]["n"], s["same_action"]["groups"]) == (1200, 1200)
+    assert s["same_action"]["net"] == pytest.approx(1.2e9)
+    rows, gross = duplicates.alarm({"contracts": s})
+    assert (rows, gross) == (1200, pytest.approx(1.2e9)) and duplicates.is_alarm(rows, gross)
+    # inside the known window, the reload rule leaves the later copies out of the totals and they are still reported
+    cur2 = [r[:-1] + ("2026-11-03",) if r[0].endswith("_14") else r[:-1] + ("2026-10-01",) for r in cur]
+    con = two_releases(cur2, [])
+    t, s = dups(con, "contracts")
+    assert con.execute(f"SELECT count(*) FROM {t} WHERE counted").fetchone()[0] == 1200
+    assert s["same_action"]["n"] == 1200 and s["same_action"]["n_counted"] == 0
+    assert con.execute("SELECT count(*) FROM dups_contracts WHERE dropped_by_reload_window").fetchone()[0] == 1200
+
+
+def test_second_copy_and_rekeyed():
+    """A new key repeating a row whose key is still in this release is a second copy; one repeating a row whose key
+    is gone is the same transaction re-keyed. Both are left out of the totals; only the first is a duplicate."""
+    keep = c("old_2", "CONT_AWD_A_9700", "0", 5e9)
+    gone = c("old_9", "CONT_AWD_B_9700", "P00001", 3e6)
+    con = two_releases([keep, c("new_14", "CONT_AWD_A_9700", "0", 5e9), c("new_0", "CONT_AWD_B_9700", "P00001", 3e6)],
+                       [keep, gone])
+    t, s = dups(con, "contracts")
+    assert con.execute(f"SELECT count(*) FROM {t} WHERE counted").fetchone()[0] == 0
+    assert (s["second_copy"]["n"], s["second_copy"]["net"]) == (1, 5e9)
+    assert (s["rekeyed"]["n"], s["rekeyed"]["net"]) == (1, 3e6)
+    got = con.execute("SELECT kind, copy, transaction_key, source_file FROM dups_contracts ORDER BY 1, 2").fetchall()
+    assert got == [("rekeyed", "new key", "new_0", "cur_contracts_raw.zip"),
+                   ("rekeyed", "previous release", "old_9", "prev_contracts_raw.zip"),
+                   ("second_copy", "key also in the previous release", "old_2", "cur_contracts_raw.zip"),
+                   ("second_copy", "new key", "new_14", "cur_contracts_raw.zip")]
+    rows, gross = duplicates.alarm({"contracts": s})
+    assert (rows, gross) == (1, 5e9) and duplicates.is_alarm(rows, gross)            # $1 billion or more
+
+
+def test_report_files_and_alarm(tmp_path):
+    con = sample_con()
+    cps = {(r, p, fy): Copy(p, fy, ds, f"{r}{fy}", 1) for r, ds in (("cur", "20261106"), ("prev", "20261006"),
+                                                                     ("prev2", "20260906"))
+           for p in releases.PRODUCTS for fy in (2026, 2027)}
+    plan = {"datestamp": "20261106", "prev": "20261006", "prev2": "20260906", "fys": (2026, 2027),
+            "copies": cps, "problems": [], "extra": [], "extra_problems": []}
+    f = facts.compute(con, plan)
+    d = duplicates.write(con, plan, tmp_path, tmp_path / "out")
+    md = (tmp_path / "reports/duplicates/20261106.md").read_text()
+    csv = (tmp_path / "reports/duplicates/20261106.csv").read_text().splitlines()
+    assert csv[0] == ",".join(duplicates.CSV_COLUMNS)
+    assert sum(",second_copy," in x for x in csv) == 2 and sum(",same_action," in x for x in csv) == 2  # t2, t9
+    assert d["alarm"] and (tmp_path / "out/duplicates_alarm.md").read_text().startswith(
+        "USAspending archive November 6, 2026: 2 rows identical to another row")
+    assert "**Large batch:**" in md and "error" not in md.lower() and "fraud" not in md.lower()
+    f["duplicates_report"] = {"url": duplicates.report_url("20261106"), "alarm": True, "by_product": d["by_product"]}
+    note = render.note(f)
+    assert ("In all, this release's files have 2 rows ($5.0 billion) identical to another row; each is listed in the "
+            "[duplicates report](https://github.com/abigailhaddad/usaspending/blob/main/reports/duplicates/"
+            "20261106.md).") in note
+
+
+def test_extra_years_in_the_plan():
+    """An older year regenerated in the same cycle (FY2025 in November 2026) is checked against its own last copy."""
+    t = dt.datetime(2026, 11, 9, tzinfo=dt.timezone.utc)
+    h = [{"contracts/2025/All": entry("20260906", 5), "contracts/2026/All": entry("20260906", 9)},
+         {"contracts/2025/All": entry("20260906", 5), "contracts/2026/All": entry("20261006", 10)},
+         {"contracts/2025/All": entry("20261106", 6), "contracts/2026/All": entry("20261106", 11)}]
+    assert releases.extra_fys("20261106", h) == [("contracts", 2025)]
+    vs = {("contracts", 2025): [Version("c6", t, 6), Version("c5", t, 5)]}
+    p = releases.plan("20261106", h, vs | {("contracts", 2026): [Version(f"c{s}", t, s) for s in (11, 10, 9)]}
+                      | {(q, fy): [] for q in releases.PRODUCTS for fy in (2026, 2027) if (q, fy) != ("contracts", 2026)})
+    assert p["extra"] == [("contracts", 2025)] and p["extra_problems"] == []
+    assert (p["copies"][("xcur", "contracts", 2025)].commit, p["copies"][("xprev", "contracts", 2025)].datestamp) == \
+        ("c6", "20260906")
 
 
 def test_render_lead_floors_and_standing_facts():

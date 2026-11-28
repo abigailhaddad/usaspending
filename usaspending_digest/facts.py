@@ -11,7 +11,10 @@ cost are separate columns), so they add nothing to the dollar totals.
 RELOAD_WINDOWS: a contract row last modified inside a window whose award/modification/date/amount group has an
 older copy; each window checked against FPDS) or (b) a new key that repeats a previous-release row on award,
 modification number, action date and amount. USAspending sometimes re-publishes a transaction under a new key (in
-November 2026, about 15,600 Defense contract rows); counting those as new would count the money twice.
+November 2026, about 15,600 Defense contract rows); counting those as new would count the money twice. Also left
+out: extra copies of a transaction key that appears more than once in the release (one copy is kept). New rows
+identical to another new row (award, modification, date, amount) are counted; duplicates.py explains why and writes
+every such row to the duplicates report.
 
 Every comparison is between two releases' new transactions (this release's against the previous release's), each
 measured against the release before it: the same stage. Agencies are grouped by awarding agency code.
@@ -20,6 +23,7 @@ from __future__ import annotations
 
 import duckdb
 
+from . import duplicates
 from .snapshot import AWARD, KEY
 
 TOP_AWARDS = 3
@@ -27,10 +31,19 @@ TERMINATIONS = ("E", "F", "X")   # FPDS action types: terminate for default, for
 
 
 def _new(con: duckdb.DuckDBPyConnection, p: str, cur: str, prev: str, tag: str) -> str:
-    """Temp table new_<tag>_<p>: rows as published in cur whose key is not in prev, with a `republished` flag for
-    the ones the reload-window rule drops from cur or that repeat a prev row (award, modification, date, amount)."""
+    """Temp table new_<tag>_<p>: rows as published in cur whose key is not in prev, flagged:
+    cross_release  repeats a prev row (award, modification, date, amount) under a new key
+    second_copy    repeats a row of cur whose key was in prev: two copies of one transaction in this release
+    reload_window  dropped from cur by the reload-window rule
+    republished    either of those; left out of the totals
+    same_key       a second (third...) copy of a key already in this release's rows; left out
+    same_action    a second (third...) row of a group of the remaining new rows identical on award, modification, date
+                   and amount (in_same_group marks every member; the copy kept is the lowest key, reload-window rows
+                   last); left out only where duplicates.EXCLUDE_SAME_ACTION says so
+    counted        in the totals"""
     k, a = KEY[p], AWARD[p]
     t = f"new_{tag}_{p}"
+    grp = f"{a}, modification_number, action_date, round(federal_action_obligation, 2)"
     con.execute(f"""
         CREATE OR REPLACE TEMP TABLE {t} AS
         WITH n AS (SELECT c.* FROM {cur}_raw c ANTI JOIN {prev} q ON q.{k} = c.{k}),
@@ -38,9 +51,26 @@ def _new(con: duckdb.DuckDBPyConnection, p: str, cur: str, prev: str, tag: str) 
                 ON q.{a} = n.{a}
                AND q.modification_number IS NOT DISTINCT FROM n.modification_number
                AND q.action_date IS NOT DISTINCT FROM n.action_date
-               AND round(q.federal_action_obligation, 2) IS NOT DISTINCT FROM round(n.federal_action_obligation, 2))
-        SELECT n.*, (n.{k} IN (SELECT {k} FROM rep) OR n.{k} NOT IN (SELECT {k} FROM {cur})) AS republished
-        FROM n""")
+               AND round(q.federal_action_obligation, 2) IS NOT DISTINCT FROM round(n.federal_action_obligation, 2)),
+        sc AS (SELECT DISTINCT n.{k} FROM n SEMI JOIN (SELECT c.* FROM {cur}_raw c SEMI JOIN {prev} q ON q.{k} = c.{k}) o
+               ON o.{a} = n.{a}
+              AND o.modification_number IS NOT DISTINCT FROM n.modification_number
+              AND o.action_date IS NOT DISTINCT FROM n.action_date
+              AND round(o.federal_action_obligation, 2) IS NOT DISTINCT FROM round(n.federal_action_obligation, 2)),
+        f AS (SELECT n.*, coalesce(n.{k} IN (SELECT {k} FROM rep), false) AS cross_release,
+                     coalesce(n.{k} IN (SELECT {k} FROM sc), false) AS second_copy,
+                     coalesce(n.{k} NOT IN (SELECT {k} FROM {cur} WHERE {k} IS NOT NULL), false) AS reload_window,
+                     row_number() OVER (PARTITION BY n.{k} ORDER BY n.source_file, n.last_modified_date, n.action_date,
+                                        n.federal_action_obligation) > 1 AS same_key
+              FROM n),
+        g AS (SELECT *, NOT cross_release AND NOT second_copy AND NOT same_key AS pool FROM f)
+        SELECT * EXCLUDE (pool), cross_release OR reload_window AS republished,
+               pool AND count(*) OVER (PARTITION BY pool, {grp}) > 1 AS in_same_group,
+               pool AND row_number() OVER (PARTITION BY pool, {grp} ORDER BY reload_window, {k}) > 1 AS same_action
+        FROM g""")
+    excl = "same_action" if duplicates.EXCLUDE_SAME_ACTION[p] else "false"
+    con.execute(f"ALTER TABLE {t} ADD COLUMN counted BOOLEAN")
+    con.execute(f"UPDATE {t} SET counted = NOT republished AND NOT same_key AND NOT {excl}")
     return t
 
 
@@ -81,16 +111,18 @@ def changes(con: duckdb.DuckDBPyConnection, p: str, cur: str, prev: str, tag: st
     t = _new(con, p, cur, prev, tag)
     a = AWARD[p]
     out: dict = {}
-    r = con.execute(f"""SELECT count(*) FILTER (WHERE NOT republished),
-        coalesce(sum(federal_action_obligation) FILTER (WHERE NOT republished), 0),
-        coalesce(sum(federal_action_obligation) FILTER (WHERE NOT republished AND federal_action_obligation > 0), 0),
-        coalesce(sum(federal_action_obligation) FILTER (WHERE NOT republished AND federal_action_obligation < 0), 0),
-        count(*) FILTER (WHERE NOT republished AND federal_action_obligation < 0),
+    r = con.execute(f"""SELECT count(*) FILTER (WHERE counted),
+        coalesce(sum(federal_action_obligation) FILTER (WHERE counted), 0),
+        coalesce(sum(federal_action_obligation) FILTER (WHERE counted AND federal_action_obligation > 0), 0),
+        coalesce(sum(federal_action_obligation) FILTER (WHERE counted AND federal_action_obligation < 0), 0),
+        count(*) FILTER (WHERE counted AND federal_action_obligation < 0),
         count(*) FILTER (WHERE republished),
         coalesce(sum(federal_action_obligation) FILTER (WHERE republished), 0)
         FROM {t}""").fetchone()
     out.update(n=int(r[0]), net=float(r[1]), obligated=float(r[2]), deobligated=float(r[3]), n_deob=int(r[4]),
                republished={"n": int(r[5]), "net": float(r[6])})
+    out["duplicates"] = duplicates.summary(con, duplicates.build(con, p, t, cur, prev, f"dups_{tag}_{p}",
+                                                                 partners=full))
     out["cur_rows"] = int(con.execute(f"SELECT count(*) FROM {cur}").fetchone()[0])
     out["prev_rows"] = int(con.execute(f"SELECT count(*) FROM {prev}").fetchone()[0])
     out["removed"] = _removed(con, p, cur, prev)
@@ -99,7 +131,7 @@ def changes(con: duckdb.DuckDBPyConnection, p: str, cur: str, prev: str, tag: st
     # prev (a starting transaction that turns up late for an award already in prev is not a new award);
     # amount = all their rows in cur
     con.execute(f"""CREATE OR REPLACE TEMP TABLE awards_{tag}_{p} AS
-        WITH b AS (SELECT DISTINCT {a} FROM {t} WHERE NOT republished AND {_base_filter(p)}
+        WITH b AS (SELECT DISTINCT {a} FROM {t} WHERE counted AND {_base_filter(p)}
                    EXCEPT SELECT {a} FROM {prev})
         SELECT c.{a}, sum(c.federal_action_obligation) AS amount FROM {cur} c SEMI JOIN b USING ({a})
         GROUP BY 1""")
@@ -107,13 +139,13 @@ def changes(con: duckdb.DuckDBPyConnection, p: str, cur: str, prev: str, tag: st
     out["new_awards"] = {"n": int(n), "amount": float(s)}
 
     rows = con.execute(f"""SELECT awarding_agency_code, count(*), sum(federal_action_obligation) FROM {t}
-        WHERE NOT republished AND awarding_agency_code IS NOT NULL GROUP BY 1""").fetchall()
+        WHERE counted AND awarding_agency_code IS NOT NULL GROUP BY 1""").fetchall()
     out["by_agency"] = {c: {"n": int(k), "net": float(v or 0)} for c, k, v in rows}
 
     if p == "contracts":
         codes = ", ".join(f"'{c}'" for c in TERMINATIONS)
         k, s = con.execute(f"""SELECT count(*), coalesce(sum(federal_action_obligation), 0) FROM {t}
-            WHERE NOT republished AND action_type_code IN ({codes})""").fetchone()
+            WHERE counted AND action_type_code IN ({codes})""").fetchone()
         out["terminations"] = {"n": int(k), "net": float(s)}
 
     if full:
@@ -121,7 +153,7 @@ def changes(con: duckdb.DuckDBPyConnection, p: str, cur: str, prev: str, tag: st
                 else "b.cfda_number || ' ' || coalesce(b.cfda_title, '')")
         ident = "b.award_id_piid" if p == "contracts" else "coalesce(b.award_id_fain, b.award_id_uri)"
         top = con.execute(f"""
-            WITH base AS (SELECT * FROM {t} WHERE NOT republished AND {_base_filter(p)}
+            WITH base AS (SELECT * FROM {t} WHERE counted AND {_base_filter(p)}
                           QUALIFY row_number() OVER (PARTITION BY {a} ORDER BY action_date, {KEY[p]}) = 1)
             SELECT w.{a}, w.amount, {ident}, b.recipient_name, b.awarding_agency_code, b.awarding_agency_name,
                    b.awarding_sub_agency_name, b.action_date, b.usaspending_permalink, {what}
@@ -131,12 +163,12 @@ def changes(con: duckdb.DuckDBPyConnection, p: str, cur: str, prev: str, tag: st
                               "agency_code": r[4], "agency": r[5], "sub_agency": r[6], "action_date": str(r[7]),
                               "url": r[8], "what": (r[9] or "").strip()} for r in top]
         rows = con.execute(f"""SELECT strftime(action_date, '%Y-%m'), count(*), sum(federal_action_obligation)
-            FROM {t} WHERE NOT republished GROUP BY 1 ORDER BY 1""").fetchall()
+            FROM {t} WHERE counted GROUP BY 1 ORDER BY 1""").fetchall()
         out["by_month"] = [{"month": m, "n": int(k), "net": float(v or 0)} for m, k, v in rows]
         if p == "contracts":
             r = con.execute(f"""SELECT award_id_piid, recipient_name, awarding_agency_name, federal_action_obligation,
                     usaspending_permalink, action_type FROM {t}
-                WHERE NOT republished AND action_type_code IN ({codes})
+                WHERE counted AND action_type_code IN ({codes})
                 ORDER BY federal_action_obligation, {KEY[p]} LIMIT 1""").fetchone()
             if r and r[3] < 0:
                 out["terminations"]["largest"] = {"id": r[0], "recipient": r[1], "agency": r[2], "amount": float(r[3]),

@@ -29,6 +29,22 @@ rule the dataset's serve layer uses for USAspending's November 2026 reload, when
 (github.com/fedspendingtransparency/usaspending-api/issues/4855). The email says how many rows it set aside. Only \
 the two fiscal years above are read, so late reports dated in older fiscal years are not included.
 
+Rows identical to another row: each month the job also lists every row in that month's files that is identical to \
+another row, in reports/duplicates/ in the same repository (a summary page and a CSV with one line per copy: \
+transaction keys, award, award link, action date, amount and the file it came from). It checks every file that \
+carries the month's archive date, including an older fiscal year USAspending regenerated that month. "Identical" \
+means the same award, modification number, action date and amount, or the same transaction key. Three kinds are \
+listed: a new key identical to another row whose key was already in last month's files (a second copy under a new \
+key); a transaction key that appears more than once; and new rows identical to another new row. The email leaves \
+out the first kind (as above) and extra copies of a repeated key, keeping one. It counts the third kind and says \
+how many there are: in November 2026, FPDS had a separate record (a different transaction number) for each row in \
+12 of 12 contract groups checked, and USAspending's API listed every row as its own transaction in 12 of 12 \
+assistance groups (they differ in the record's URI or CFDA number). The exception is contract rows dropped by the \
+reload rule above, which are left out. The email links to the report whenever there are any. When a month has \
+1,000 or more such rows (second copies, repeated keys and contract rows repeating another new row) or $1 billion or \
+more in absolute amounts, the job opens an issue in the repository so they can be looked at and reported to \
+USAspending.
+
 Dollars are federal_action_obligation, the amount each transaction obligated, added up. A negative amount is a \
 deobligation; the totals are net of them, and the email gives the deobligations separately. Loans and loan \
 guarantees carry no obligation in that field (their face value and subsidy cost are separate), so they add \

@@ -217,12 +217,39 @@ def note(f: dict) -> str:
                                                         for prod, r in rep)
                 + " that USAspending re-published under new IDs, repeating another row on award, modification, "
                   "date and amount.")
-    gone = [(prod, f["cur"][prod]["removed"]) for prod in ("contracts", "assistance")]
+    out += duplicate_note(f)
+    gone =[(prod, f["cur"][prod]["removed"]) for prod in ("contracts", "assistance")]
     gone = [(prod, g) for prod, g in gone if g["n"] >= 1000 or abs(g["net"]) >= 1e9]
     if gone:
         out += (" " + " and ".join(f"{n(g['n'])} {PRODUCT_WORDS[prod]} transactions (net {signed(g['net'])})"
                                    for prod, g in gone)
                 + f" in the {releases.month_name(pds)} files are gone from this release's.")
+    return out
+
+
+def duplicate_note(f: dict) -> str:
+    """Within-release duplicates (duplicates.py) and the link to the duplicates report. Empty when there are none."""
+    out = ""
+    dup = [(prod, f["cur"][prod].get("duplicates", {}).get("same_key", {})) for prod in ("contracts", "assistance")]
+    dup = [(prod, d) for prod, d in dup if d.get("n")]
+    if dup:
+        out += (" Also not counted: " + " and ".join(f"{n(d['n'])} {PRODUCT_WORDS[prod]} rows ({signed(d['net'])})"
+                                                     for prod, d in dup)
+                + " repeating a transaction ID that appears more than once in this release's files.")
+    same = [(prod, f["cur"][prod].get("duplicates", {}).get("same_action", {})) for prod in ("contracts", "assistance")]
+    same = [(prod, d) for prod, d in same if d.get("n_counted")]
+    if same:
+        out += (" Counted, though identical to another new row on award, modification, date and amount: "
+                + " and ".join(f"{n(d['n_counted'])} {PRODUCT_WORDS[prod]} rows ({signed(d['net_counted'])})"
+                               for prod, d in same) + ".")
+    rep = f.get("duplicates_report")
+    if rep:
+        kinds = ("second_copy", "same_key", "same_action")
+        rows = sum(s[k]["n"] for s in rep["by_product"].values() for k in kinds)
+        net = sum(s[k]["net"] for s in rep["by_product"].values() for k in kinds)
+        if rows:
+            out += (f" In all, this release's files have {n(rows)} rows ({signed(net)}) identical to another row; "
+                    f"each is listed in the [duplicates report]({rep['url']}).")
     return out
 
 

@@ -36,6 +36,7 @@ from pathlib import Path
 
 import duckdb
 
+from . import methods
 from .snapshot import AWARD, KEY
 
 EXCLUDE_SAME_ACTION = {"contracts": False, "assistance": False}
@@ -49,7 +50,7 @@ LABEL = {
     "same_action": "New rows identical to another new row in this release",
     "rekeyed": "New key, identical to a previous-release row but to no older-key row in this release (re-keyed)",
 }
-REPO_URL = "https://github.com/abigailhaddad/usaspending"
+REPO_URL = methods.REPO
 CSV_COLUMNS = ["release", "product", "kind", "group_id", "copy", "transaction_key", "award_id", "award_unique_key",
                "modification_number", "action_date", "federal_action_obligation", "awarding_agency_code",
                "awarding_agency_name", "recipient_name", "last_modified_date", "source_file", "award_url",

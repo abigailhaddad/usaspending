@@ -324,7 +324,10 @@ def test_render_lead_floors_and_standing_facts():
     assert any(x.startswith("**Most new contract obligations:** the General Services Administration") for x in b)
     assert not any(x.startswith("**Most new assistance obligations:**") for x in b)   # HHS led both months
     body = render.body(f)
-    assert "re-published under new IDs" in body and methods.footer() in body
+    assert "re-published under new IDs" in body and body.rstrip().splitlines()[-1] == methods.footer()
+    assert methods.footer() == ("[How this is made](https://data-stories.abigailhaddad.com/usaspending/#how) · "
+                                "[Code](https://github.com/abigailhaddad/usaspending)")
+    assert duplicates.REPO_URL == methods.REPO
     assert "[NEW CO](https://www.usaspending.gov/award/CONT_AWD_BBB1_9700/)" in body
     assert "[Example]" not in render.subject(f) and not any(ch.isdigit() for ch in render.subject(f).replace("2026", ""))
 

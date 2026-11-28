@@ -269,5 +269,5 @@ def files_line(f: dict) -> str:
 
 def body(f: dict) -> str:
     out = [lead(f), ""] + [f"- {b}" for b in bullets(f)] + [""]
-    out += [f"*{note(f)}*", "", files_line(f), "", f"*{footer()}*"]
+    out += [f"*{note(f)}*", "", files_line(f), "", footer()]
     return "\n".join(out) + "\n"

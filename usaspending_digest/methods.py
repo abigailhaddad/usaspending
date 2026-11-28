@@ -10,8 +10,9 @@ from pathlib import Path
 
 SITE = "https://data-stories.abigailhaddad.com"
 SLUG = "usaspending"
+REPO = "https://github.com/abigailhaddad/usaspending"   # the one place the repo URL is written
 
-G = "https://github.com/abigailhaddad/usaspending/blob/main"
+G = f"{REPO}/blob/main"
 
 # One sentence and a bullet per step, each linking to the file that does it. Thresholds and rules stay in the code,
 # not here, so this page can't drift from it (tests/test_usaspending_digest.py checks).
@@ -40,7 +41,7 @@ email compares them only with the previous month's new transactions
 
 
 def footer() -> str:
-    return f"How this is made, and past editions: {SITE}/{SLUG}/#how"
+    return f"[How this is made]({SITE}/{SLUG}/#how) · [Code]({REPO})"
 
 
 def text() -> str:

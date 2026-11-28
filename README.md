@@ -27,9 +27,10 @@ Not included: subawards and account-level data (Files A, B and C), which the sta
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest tests/ -q                                              # offline, no token needed
-PYTHONPATH=. python -m usaspending_digest.run --mode dry-run --out out/  # builds the email, sends nothing
+PYTHONPATH=. python -m usaspending_digest.run --mode dry-run --out out/  # sends nothing; builds the email only for a new
+                                                                        # release, or add --release YYYYMMDD
 ```
 
 ## License
 
-No license file. The data are U.S. government works in the public domain.
+Code: MIT ([LICENSE](LICENSE)). The data are U.S. government works in the public domain.

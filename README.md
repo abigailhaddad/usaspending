@@ -18,6 +18,7 @@ A pipeline that mirrors USAspending's Award Data Archive (prime contract and fin
 - Reference tables: [.github/workflows/refresh_reference.yml](.github/workflows/refresh_reference.yml) runs [usaspending_archive/reference_data.py](usaspending_archive/reference_data.py)
 - Dataset card: [usaspending_archive/dataset_card.py](usaspending_archive/dataset_card.py)
 - Email: [.github/workflows/usaspending_digest.yml](.github/workflows/usaspending_digest.yml) runs [usaspending_digest/](usaspending_digest/); repeated rows it finds are listed in [reports/duplicates/](reports/duplicates/)
+- Email wording (topic name, subject, every sentence of the email, the methods page and the duplicates report): [usaspending_digest/text.yaml](usaspending_digest/text.yaml)
 - Tests: [.github/workflows/test.yml](.github/workflows/test.yml)
 
 Not included: subawards and account-level data (Files A, B and C), which the static archive doesn't publish.

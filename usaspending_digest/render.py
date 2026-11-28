@@ -6,22 +6,24 @@ import datetime as dt
 
 from . import releases
 from .methods import footer
+from .text import TEXT, count, t
 
 LEAD_MIN_DOLLARS = 1e9       # a dollar change must move at least $1 billion...
 LEAD_MIN_DOLLAR_BASE = 250e6  # ...from at least $250 million, so the ratio means something
 LEAD_MIN_COUNT = 100         # a count change must move at least 100...
 LEAD_MIN_COUNT_BASE = 20     # ...from at least 20
-PRODUCT_WORDS = {"contracts": "contract", "assistance": "assistance"}
-PRODUCT_TITLE = {"contracts": "Contracts", "assistance": "Grants, loans and other assistance"}
+PRODUCT_WORDS = TEXT["product_word"]
+PRODUCT_TITLE = TEXT["product_title"]
+AND = TEXT["and"]
 
 
 def money(x: float) -> str:
     """$12.3 billion, $845.2 million, $12,345. Sign is left to the sentence."""
     x = abs(x)
     if x >= 1e9:
-        return f"${x / 1e9:,.1f} billion"
+        return t("billions", x=f"{x / 1e9:,.1f}")
     if x >= 1e6:
-        return f"${x / 1e6:,.1f} million"
+        return t("millions", x=f"{x / 1e6:,.1f}")
     return f"${x:,.0f}"
 
 
@@ -36,7 +38,7 @@ def n(x: int) -> str:
 def the(agency: str) -> str:
     """'Department of Defense' -> 'the Department of Defense'; names that are already a proper noun on their own
     ('NASA'-style acronyms) don't occur in USAspending's toptier names, so always add it."""
-    return agency if agency.lower().startswith("the ") else f"the {agency}"
+    return agency if agency.lower().startswith("the ") else t("the_agency", agency=agency)
 
 
 def date_label(d: str) -> str:
@@ -49,7 +51,7 @@ def ym_label(ym: str) -> str:
 
 
 def subject(f: dict) -> str:
-    return f"USAspending's {releases.month_label(f['datestamp'])} award data is out"
+    return t("subject", month=releases.month_label(f["datestamp"]))
 
 
 def _measures(f: dict) -> list[tuple[str, float, float, str]]:
@@ -58,12 +60,12 @@ def _measures(f: dict) -> list[tuple[str, float, float, str]]:
     out = []
     for prod in ("contracts", "assistance"):
         w = PRODUCT_WORDS[prod]
-        out += [(f"new {w} obligations", c[prod]["net"], p[prod]["net"], "dollars"),
-                (f"{w} deobligations", -c[prod]["deobligated"], -p[prod]["deobligated"], "dollars"),
-                (f"new {w} awards", c[prod]["new_awards"]["n"], p[prod]["new_awards"]["n"], "count")]
+        out += [(t("measure_new_obligations", w=w), c[prod]["net"], p[prod]["net"], "dollars"),
+                (t("measure_deobligations", w=w), -c[prod]["deobligated"], -p[prod]["deobligated"], "dollars"),
+                (t("measure_new_awards", w=w), c[prod]["new_awards"]["n"], p[prod]["new_awards"]["n"], "count")]
         for x in agency_changes(f, prod)[:1] + agency_changes(f, prod, falling=True)[:1]:
-            out.append((f"new {w} obligations at {the(x['agency'])}", x["now"], x["before"], "dollars"))
-    out.append(("contract terminations", c["contracts"]["terminations"]["n"], p["contracts"]["terminations"]["n"],
+            out.append((t("measure_agency_obligations", w=w, agency=the(x["agency"])), x["now"], x["before"], "dollars"))
+    out.append((t("measure_terminations"), c["contracts"]["terminations"]["n"], p["contracts"]["terminations"]["n"],
                 "count"))
     return out
 
@@ -93,8 +95,7 @@ def lead(f: dict) -> str:
     """The largest relative change among changes above the floors."""
     m, pm = releases.month_label(f["datestamp"]), releases.month_name(f["prev_datestamp"])
     if not f["comparable"]:
-        return (f"USAspending's {m} award data is out. The mirror has no copy of an earlier release to measure the "
-                f"{pm} release's changes against, so there are no comparisons this month.")
+        return t("lead_not_comparable", month=m, prev_month=pm)
     cands = []
     for i, (ph, a, b, kind) in enumerate(_measures(f)):
         lo, hi = min(a, b), max(a, b)
@@ -103,35 +104,34 @@ def lead(f: dict) -> str:
         if lo >= floor_b and hi - lo >= floor_d:
             cands.append((hi / lo, -i, ph, a, b, kind))   # a tie goes to the measure listed first
     if not cands:
-        return f"USAspending's {m} award data is out, with no large changes from the {pm} release."
+        return t("lead_no_change", month=m, prev_month=pm)
     _, _, ph, a, b, kind = max(cands, key=lambda c: (c[0], c[1]))
-    return (f"The biggest change in USAspending's {m} award data: {ph}, {_fmt(a, kind)}, "
-            f"{'up' if a > b else 'down'} from {_fmt(b, kind)} in the {pm} release." + year_end_note(f))
+    return t("lead", month=m, measure=ph, now=_fmt(a, kind), direction=TEXT["up"] if a > b else TEXT["down"],
+             before=_fmt(b, kind), prev_month=pm, note=year_end_note(f))
 
 
 def year_end_note(f: dict) -> str:
     """Month-to-month changes swing around the fiscal year's end (Sept. 30); say so when either release is the first
     after it, since there is no year-earlier release to compare with."""
     if releases.ds_date(f["prev_datestamp"]).month == 10:
-        return (f" The {releases.month_name(f['prev_datestamp'])} release was the first after the fiscal year ended "
-                "Sept. 30, so changes from it partly reflect year-end spending.")
+        return t("year_end_prev", prev_month=releases.month_name(f["prev_datestamp"]))
     if releases.ds_date(f["datestamp"]).month == 10:
-        return (" This is the first release after the fiscal year ended Sept. 30, so changes partly reflect year-end "
-                "spending.")
+        return t("year_end_this")
     return ""
 
 
 def _move(a: float, b: float, pm: str, kind: str = "dollars") -> str:
     d = a - b
     if (kind == "dollars" and abs(d) < 0.5) or d == 0:
-        return f"the same as the {pm} release"
-    return f"{'up' if d > 0 else 'down'} {_fmt(abs(d), kind)} from the {pm} release"
+        return t("same_as", prev_month=pm)
+    return t("moved", direction=TEXT["up"] if d > 0 else TEXT["down"], amount=_fmt(abs(d), kind), prev_month=pm)
 
 
 def _award_line(x: dict) -> str:
-    sub = f" ({x['sub_agency']})" if x.get("sub_agency") and x["sub_agency"] != x["agency"] else ""
-    what = f"; {x['what']}" if x.get("what") else ""
-    return f"[{x['recipient']}]({x['url']}): {money(x['amount'])} from {the(x['agency'])}{sub}, {x['id']}{what}"
+    sub = t("award_sub", sub=x["sub_agency"]) if x.get("sub_agency") and x["sub_agency"] != x["agency"] else ""
+    what = t("award_what", what=x["what"]) if x.get("what") else ""
+    return t("award_line", recipient=x["recipient"], url=x["url"], amount=money(x["amount"]), agency=the(x["agency"]),
+             sub=sub, id=x["id"], what=what)
 
 
 def bullets(f: dict) -> list[str]:
@@ -141,89 +141,72 @@ def bullets(f: dict) -> list[str]:
     out: list[str] = []
     for prod in ("contracts", "assistance"):
         x = c[prod]
-        b = f"**{PRODUCT_TITLE[prod]}:** {money(x['net'])} obligated in {n(x['n'])} new transactions"
-        if comp:
-            b += f", {_move(x['net'], p[prod]['net'], pm)}"
-        b += f". That is net of {money(x['deobligated'])} in deobligations."
-        out.append(b)
+        move = t("bullet_move", move=_move(x["net"], p[prod]["net"], pm)) if comp else ""
+        out.append(t("bullet_product", title=PRODUCT_TITLE[prod], net=money(x["net"]), n=n(x["n"]), move=move,
+                     deob=money(x["deobligated"])))
     for prod in ("contracts", "assistance"):
         x = c[prod]["new_awards"]
-        b = f"**New {PRODUCT_WORDS[prod]} awards:** {n(x['n'])}"
-        if comp:
-            b += f" ({_move(x['n'], p[prod]['new_awards']['n'], pm, 'count')})"
-        b += f", obligating {money(x['amount'])} so far."
+        move = t("bullet_new_awards_move", move=_move(x["n"], p[prod]["new_awards"]["n"], pm, "count")) if comp else ""
         top = c[prod].get("top_awards") or []
-        if top:
-            b += " The biggest:\n" + "\n".join(f"    - {_award_line(t)}" for t in top)
-        out.append(b)
+        top = (t("bullet_biggest") + "\n" + "\n".join(f"    - {_award_line(a)}" for a in top)) if top else ""
+        out.append(t("bullet_new_awards", w=PRODUCT_WORDS[prod], n=n(x["n"]), move=move, amount=money(x["amount"]),
+                     top=top))
     if comp:
         parts = []
         for prod in ("contracts", "assistance"):
             up, down = agency_changes(f, prod)[:1], agency_changes(f, prod, falling=True)[:1]
             big = max(up + down, key=lambda r: (abs(r["diff"]), r["code"]), default=None)
             if big:
-                parts.append(f"{PRODUCT_WORDS[prod]} obligations at {the(big['agency'])}, "
-                             f"{'up' if big['diff'] > 0 else 'down'} {money(abs(big['diff']))} to {money(big['now'])}"
-                             if big["now"] >= 0 else
-                             f"{PRODUCT_WORDS[prod]} obligations at {the(big['agency'])}, "
-                             f"{'up' if big['diff'] > 0 else 'down'} {money(abs(big['diff']))}")
+                parts.append(t("agency_change", w=PRODUCT_WORDS[prod], agency=the(big["agency"]),
+                               direction=TEXT["up"] if big["diff"] > 0 else TEXT["down"], diff=money(abs(big["diff"])),
+                               to=t("agency_change_to", now=money(big["now"])) if big["now"] >= 0 else ""))
         if parts:
-            out.append("**Biggest agency changes:** " + "; ".join(parts) + ".")
-    t = c["contracts"]["terminations"]
-    if t["n"] or (comp and p["contracts"]["terminations"]["n"]):
-        b = f"**Contract terminations:** {n(t['n'])} actions terminating a contract for convenience, default or cause"
-        if comp:
-            b += f", {_move(t['n'], p['contracts']['terminations']['n'], pm, 'count')}"
-        if t["net"] < 0:
-            b += f", deobligating {money(t['net'])} net"
-        big = t.get("largest")
-        if big:
-            b += f". Largest: [{big['id']}]({big['url']}), {big['recipient']}, {the(big['agency'])}, {money(big['amount'])}"
-        out.append(b + ".")
+            out.append(t("bullet_agency_changes", parts="; ".join(parts)))
+    tm = c["contracts"]["terminations"]
+    if tm["n"] or (comp and p["contracts"]["terminations"]["n"]):
+        move = t("bullet_move", move=_move(tm["n"], p["contracts"]["terminations"]["n"], pm, "count")) if comp else ""
+        deob = t("terminations_deob", amount=money(tm["net"])) if tm["net"] < 0 else ""
+        big = tm.get("largest")
+        largest = (t("terminations_largest", id=big["id"], url=big["url"], recipient=big["recipient"],
+                     agency=the(big["agency"]), amount=money(big["amount"])) if big else "")
+        out.append(t("bullet_terminations", n=n(tm["n"]), move=move, deob=deob, largest=largest))
     if comp:
         for prod in ("contracts", "assistance"):
             now, before = leader(c[prod]["by_agency"]), leader(p[prod]["by_agency"])
             if now and before and now != before:
                 names = f["agency_names"]
-                out.append(f"**Most new {PRODUCT_WORDS[prod]} obligations:** {the(names.get(now, now))} "
-                           f"({money(c[prod]['by_agency'][now]['net'])}), taking over from "
-                           f"{the(names.get(before, before))}, which led in the {pm} release.")
+                out.append(t("bullet_leader", w=PRODUCT_WORDS[prod], now=the(names.get(now, now)),
+                             amount=money(c[prod]["by_agency"][now]["net"]), before=the(names.get(before, before)),
+                             prev_month=pm))
     return out
 
 
 def note(f: dict) -> str:
     """What "new" means, late reporting, and what was set aside."""
     ds, pds = f["datestamp"], f["prev_datestamp"]
-    fys = " and ".join(str(y) for y in f["fys"])
+    fys = AND.join(str(y) for y in f["fys"])
     c = f["cur"]["contracts"]
     months = [m for m in c.get("by_month", []) if m["n"]]
-    out = (f"\"New\" means transactions in USAspending's archive files dated {date_label(releases.ds_date(ds).isoformat())} "
-           f"(fiscal years {fys}) that were not in the files dated {date_label(releases.ds_date(pds).isoformat())}. "
-           "Agencies report late, and Defense Department contract actions appear after a 90-day delay, so a "
-           "release's new transactions are spread over many months")
+    span = ""
     if months:
         top = max(months, key=lambda m: (m["net"], m["month"]))
-        out += (f": this release's new contract transactions are dated {ym_label(months[0]['month'])} to "
-                f"{ym_label(months[-1]['month'])}, with the most dollars dated {ym_label(top['month'])}")
-    out += "."
+        span = t("note_months", first=ym_label(months[0]["month"]), last=ym_label(months[-1]["month"]),
+                 top=ym_label(top["month"]))
+    out = t("note_new", date=date_label(releases.ds_date(ds).isoformat()), fys=fys,
+            prev_date=date_label(releases.ds_date(pds).isoformat()), months=span)
     if f["comparable"]:
-        pm, ppm = releases.month_name(pds), "the release before it"
-        out += (f" Each comparison is with the {pm} release's new transactions, measured the same way against "
-                f"{ppm}, so both are at the same stage.")
+        out += t("note_comparison", prev_month=releases.month_name(pds))
     rep = [(prod, f["cur"][prod]["republished"]) for prod in ("contracts", "assistance")]
     rep = [(prod, r) for prod, r in rep if r["n"]]
     if rep:
-        out += (" Not counted as new: " + " and ".join(f"{n(r['n'])} {PRODUCT_WORDS[prod]} rows ({money(r['net'])})"
-                                                        for prod, r in rep)
-                + " that USAspending re-published under new IDs, repeating another row on award, modification, "
-                  "date and amount.")
+        out += t("note_republished", items=AND.join(t("note_rows", n=n(r["n"]), w=PRODUCT_WORDS[prod], amount=money(r["net"]))
+                                                    for prod, r in rep))
     out += duplicate_note(f)
     gone =[(prod, f["cur"][prod]["removed"]) for prod in ("contracts", "assistance")]
     gone = [(prod, g) for prod, g in gone if g["n"] >= 1000 or abs(g["net"]) >= 1e9]
     if gone:
-        out += (" " + " and ".join(f"{n(g['n'])} {PRODUCT_WORDS[prod]} transactions (net {signed(g['net'])})"
-                                   for prod, g in gone)
-                + f" in the {releases.month_name(pds)} files are gone from this release's.")
+        out += t("note_gone", items=AND.join(t("note_gone_item", n=n(g["n"]), w=PRODUCT_WORDS[prod], amount=signed(g["net"]))
+                                             for prod, g in gone), prev_month=releases.month_name(pds))
     return out
 
 
@@ -233,26 +216,24 @@ def duplicate_note(f: dict) -> str:
     dup = [(prod, f["cur"][prod].get("duplicates", {}).get("same_key", {})) for prod in ("contracts", "assistance")]
     dup = [(prod, d) for prod, d in dup if d.get("n")]
     if dup:
-        out += (" Also not counted: " + " and ".join(f"{n(d['n'])} {PRODUCT_WORDS[prod]} rows ({signed(d['net'])})"
-                                                     for prod, d in dup)
-                + " repeating a transaction ID that appears more than once in this release's files.")
+        out += t("note_same_key", items=AND.join(t("note_rows", n=n(d["n"]), w=PRODUCT_WORDS[prod], amount=signed(d["net"]))
+                                                 for prod, d in dup))
     same = [(prod, f["cur"][prod].get("duplicates", {}).get("same_action", {})) for prod in ("contracts", "assistance")]
     same = [(prod, d) for prod, d in same if d.get("n_counted")]
     if same:
-        out += (" Counted, though identical to another new row on award, modification, date and amount: "
-                + " and ".join(f"{n(d['n_counted'])} {PRODUCT_WORDS[prod]} rows ({signed(d['net_counted'])})"
-                               for prod, d in same) + ".")
+        out += t("note_same_action", items=AND.join(
+            t("note_rows", n=n(d["n_counted"]), w=PRODUCT_WORDS[prod], amount=signed(d["net_counted"])) for prod, d in same))
     rep = f.get("duplicates_report")
     if rep:
         kinds = ("second_copy", "same_key", "same_action")
         rows = sum(s[k]["n"] for s in rep["by_product"].values() for k in kinds)
         net = sum(s[k]["net"] for s in rep["by_product"].values() for k in kinds)
-        extra = " and ".join(f"FY{fy} {prod}" for prod, fy in rep.get("extra", []))
-        where = (f"this release's files (including the {extra} file{'s' if ' and ' in extra else ''}, which USAspending "
-                 "also regenerated and the totals above don't cover)" if extra else "this release's files")
+        ex = rep.get("extra", [])
+        extra = AND.join(t("note_extra_item", fy=fy, product=prod) for prod, fy in ex)
+        where = (t("note_where_extra", extra=extra, files=count("note_files_word", len(ex))) if extra
+                 else t("note_where"))
         if rows:
-            out += (f" In all, {where} have {n(rows)} rows ({signed(net)}) identical to another row; "
-                    f"each is listed in the [duplicates report]({rep['url']}).")
+            out += t("note_in_all", where=where, n=n(rows), amount=signed(net), url=rep["url"])
     return out
 
 
@@ -262,9 +243,8 @@ def files_line(f: dict) -> str:
         for fy in f["fys"]:
             commit, _ = f["copies"][f"cur/{prod}/{fy}"]
             if commit:
-                links.append(f"[{prod} FY{fy}]({releases.HF_URL}/blob/{commit}/{releases.path(prod, fy)})")
-    return ("**The files:** " + ", ".join(links[:-1]) + " and " + links[-1] + " on Hugging Face, copies of "
-            "USAspending's [Award Data Archive](https://files.usaspending.gov/award_data_archive/).")
+                links.append(t("files_link", product=prod, fy=fy, url=f"{releases.HF_URL}/blob/{commit}/{releases.path(prod, fy)}"))
+    return t("files_line", links=", ".join(links[:-1]), last=links[-1])
 
 
 def body(f: dict) -> str:

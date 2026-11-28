@@ -1,4 +1,4 @@
-"""USAspending awards email: releases, facts, rendering, the send guards, posts and methods. Offline."""
+"""The email: releases, facts, rendering, the send guards, posts and methods. Offline."""
 import ast
 import datetime as dt
 import re
@@ -11,6 +11,7 @@ import yaml
 from usaspending_archive.compact_serve import reload_dedupe_select
 from usaspending_digest import duplicates, facts, methods, posts, releases, render, run
 from usaspending_digest.releases import Copy, Version
+from usaspending_digest.text import TEXT, TOPIC
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -346,7 +347,7 @@ def test_posts(tmp_path):
     assert p == tmp_path / "posts" / "usaspending" / "2026-11-01.md"
     _, front, rest = p.read_text(encoding="utf-8").split("---\n", 2)
     meta = yaml.safe_load(front)
-    assert meta["topic"] == "USAspending awards" and meta["slug"] == "usaspending" and str(meta["week"]) == "2026-11-01"
+    assert meta["topic"] == TOPIC and meta["slug"] == "usaspending" and str(meta["week"]) == "2026-11-01"
     assert rest == body
     assert posts.posted_months(tmp_path) == ["202611"]
     assert posts.was_sent({"status": "about_to_send"}) and not posts.was_sent({"status": "draft"})
@@ -454,6 +455,7 @@ def test_methods_has_no_numbers_outside_links():
 
 def test_methods_copies_nothing_from_the_rules_code():
     prose = re.sub(r"\]\([^)]*\)", "]", (ROOT / "methods/usaspending.md").read_text(encoding="utf-8")).lower()
-    copied = sorted(s for s in _rule_strings(METHODS_RULES)
+    rules = _rule_strings(METHODS_RULES) | set(TEXT["dup_labels"].values())   # the report's labels moved to text.yaml
+    copied = sorted(s for s in rules
                     if re.search(r"(?<!\w)" + re.escape(s.lower()) + r"(?!\w)", prose))
     assert not copied, copied

@@ -1,4 +1,4 @@
-"""Build (and optionally send) the USAspending awards email for the newest archive release.
+"""Build (and optionally send) this topic's email (topic name and wording: text.yaml) for the newest archive release.
 
     python -m usaspending_digest.run --mode dry-run --out out/              # newest release, files only
     python -m usaspending_digest.run --release 20261106 --mode draft --example --preview-to you@example.org
@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 from . import duplicates, facts, posts, releases, render, snapshot
+from .text import t
 
 MAX_AGE_DAYS = 14
 
@@ -88,7 +89,7 @@ def main(argv=None) -> int:
     log({"file": str(a.out / f"{ds}_usaspending.md")})
     if a.mode != "dry-run":
         from topic_mail import send
-        subject = ("[Example] " if a.example else "") + e["subject"]
+        subject = (t("example_prefix") if a.example else "") + e["subject"]
         edition = e["edition"] + ("-example" if a.example else "")
         r = send(posts.TOPIC, subject[:250], e["body"], edition=edition, mode=a.mode, preview_to=a.preview_to or None)
         log({"topic": posts.TOPIC, "edition": edition, **{x: r.get(x) for x in ("action", "id", "status")}})

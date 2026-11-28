@@ -1,0 +1,168 @@
+# Every word a reader sees from usaspending_digest/, in one place: the monthly email (and its post on
+# data-stories.abigailhaddad.com), the methods page (methods/usaspending.md, written by
+# `python -m usaspending_digest.methods`) and the duplicates report each email links to (reports/duplicates/).
+# Code decides what to show and fills the {placeholders}; edit the words here only.
+#
+# topic     the Buttondown tag, exactly; also the post's front-matter topic
+# repo_url  this repo; the footer, the methods page and the duplicates report link to it
+# Lists of two are [one, many] for a count. Keys under product_word / product_title / dup_labels are the code's
+# product and duplicate-kind names.
+
+topic: USAspending awards
+repo_url: https://github.com/abigailhaddad/usaspending
+
+text:
+  # ── the email ──
+  subject: "USAspending's {month} award data is out"
+  example_prefix: "[Example] "
+  footer: "[How this is made]({site}/{slug}/#how) · [Code]({repo})"
+  product_word: {contracts: contract, assistance: assistance}
+  product_title: {contracts: Contracts, assistance: "Grants, loans and other assistance"}
+  billions: "${x} billion"
+  millions: "${x} million"
+  the_agency: "the {agency}"
+  and: " and "
+  up: up
+  down: down
+
+  measure_new_obligations: "new {w} obligations"
+  measure_deobligations: "{w} deobligations"
+  measure_new_awards: "new {w} awards"
+  measure_agency_obligations: "new {w} obligations at {agency}"
+  measure_terminations: contract terminations
+
+  lead_not_comparable: >-
+    USAspending's {month} award data is out. The mirror has no copy of an earlier release to measure the
+    {prev_month} release's changes against, so there are no comparisons this month.
+  lead_no_change: "USAspending's {month} award data is out, with no large changes from the {prev_month} release."
+  lead: >-
+    The biggest change in USAspending's {month} award data: {measure}, {now}, {direction} from {before} in the
+    {prev_month} release.{note}
+  year_end_prev: >-
+    {space}The {prev_month} release was the first after the fiscal year ended Sept. 30, so changes from it partly
+    reflect year-end spending.
+  year_end_this: >-
+    {space}This is the first release after the fiscal year ended Sept. 30, so changes partly reflect year-end
+    spending.
+
+  same_as: "the same as the {prev_month} release"
+  moved: "{direction} {amount} from the {prev_month} release"
+  award_line: "[{recipient}]({url}): {amount} from {agency}{sub}, {id}{what}"
+  award_sub: " ({sub})"
+  award_what: "; {what}"
+
+  bullet_product: "**{title}:** {net} obligated in {n} new transactions{move}. That is net of {deob} in deobligations."
+  bullet_move: ", {move}"
+  bullet_new_awards: "**New {w} awards:** {n}{move}, obligating {amount} so far.{top}"
+  bullet_new_awards_move: " ({move})"
+  bullet_biggest: " The biggest:"
+  agency_change: "{w} obligations at {agency}, {direction} {diff}{to}"
+  agency_change_to: " to {now}"
+  bullet_agency_changes: "**Biggest agency changes:** {parts}."
+  bullet_terminations: >-
+    **Contract terminations:** {n} actions terminating a contract for convenience, default or
+    cause{move}{deob}{largest}.
+  terminations_deob: ", deobligating {amount} net"
+  terminations_largest: ". Largest: [{id}]({url}), {recipient}, {agency}, {amount}"
+  bullet_leader: >-
+    **Most new {w} obligations:** {now} ({amount}), taking over from {before}, which led in the {prev_month}
+    release.
+
+  note_new: >-
+    "New" means transactions in USAspending's archive files dated {date} (fiscal years {fys}) that were not in the
+    files dated {prev_date}. Agencies report late, and Defense Department contract actions appear after a 90-day
+    delay, so a release's new transactions are spread over many months{months}.
+  note_months: >-
+    : this release's new contract transactions are dated {first} to {last}, with the most dollars dated {top}
+  note_comparison: >-
+    {space}Each comparison is with the {prev_month} release's new transactions, measured the same way against the
+    release before it, so both are at the same stage.
+  note_rows: "{n} {w} rows ({amount})"
+  note_republished: >-
+    {space}Not counted as new: {items} that USAspending re-published under new IDs, repeating another row on award,
+    modification, date and amount.
+  note_gone_item: "{n} {w} transactions (net {amount})"
+  note_gone: "{space}{items} in the {prev_month} files are gone from this release's."
+  note_same_key: >-
+    {space}Also not counted: {items} repeating a transaction ID that appears more than once in this release's
+    files.
+  note_same_action: "{space}Counted, though identical to another new row on award, modification, date and amount: {items}."
+  note_extra_item: "FY{fy} {product}"
+  note_files_word: [file, files]
+  note_where_extra: >-
+    this release's files (including the {extra} {files}, which USAspending also regenerated and the totals above
+    don't cover)
+  note_where: this release's files
+  note_in_all: >-
+    {space}In all, {where} have {n} rows ({amount}) identical to another row; each is listed in the [duplicates
+    report]({url}).
+  files_link: "[{product} FY{fy}]({url})"
+  files_line: >-
+    **The files:** {links} and {last} on Hugging Face, copies of USAspending's [Award Data
+    Archive](https://files.usaspending.gov/award_data_archive/).
+
+  # ── the methods page: one sentence and a bullet per step, each linking to the file that does it ({code} is
+  # this repo's blob/main). Thresholds and rules stay in the code, not here (tests check). ──
+  methods: |
+    This monthly email reports what changed from one month's USAspending Award Data Archive to the next: new contract and assistance transactions, new awards, deobligations and contract terminations, by agency.
+
+    - Data: [USAspending's Award Data Archive](https://files.usaspending.gov/award_data_archive/), copied to a [Hugging Face dataset](https://huggingface.co/datasets/abigailhaddad/usaspending-bulk-awards) by [the refresh job]({code}/usaspending_archive/backfill.py)
+    - New this month: transactions not in last month's files, less rows USAspending re-published under a new key ([usaspending_digest/facts.py]({code}/usaspending_digest/facts.py))
+    - Duplicates: rows identical to another row are listed each month in [reports/duplicates/](https://github.com/abigailhaddad/usaspending/tree/main/reports/duplicates) ([usaspending_digest/duplicates.py]({code}/usaspending_digest/duplicates.py))
+    - Writing: code only, with fixed rules for what the opening names ([usaspending_digest/render.py]({code}/usaspending_digest/render.py))
+    - Checks: an email is sent only for a new archive month that has not been sent ([usaspending_digest/run.py]({code}/usaspending_digest/run.py))
+    - Caveat: USAspending sometimes reloads data and adds second copies of rows it already published; the email sets those aside and says how many, and every month's repeated rows are listed in [reports/duplicates/](https://github.com/abigailhaddad/usaspending/tree/main/reports/duplicates)
+    - Caveat: agencies report late, so a month's new transactions are spread over many months of action dates; the email compares them only with the previous month's new transactions
+
+  # ── the duplicates report (reports/duplicates/<datestamp>.md) ──
+  dup_labels:
+    second_copy: New key, identical to another row in this release whose key was in the previous release
+    same_key: Same transaction key more than once in this release
+    same_action: New rows identical to another new row in this release
+    rekeyed: New key, identical to a previous-release row but to no older-key row in this release (re-keyed)
+  dup_title: "# Rows identical to another row in USAspending's award data archive dated {date}"
+  dup_large_batch: >-
+    **Large batch:** {rows} rows identical to another row (second copies, repeated keys and contract rows repeating
+    another new row), {gross} in absolute amounts. The threshold is {alarm_rows} rows or {alarm_dollars}.
+  dup_files_checked: >-
+    Files checked (all-agency Full files from files.usaspending.gov/award_data_archive, as copied to
+    huggingface.co/datasets/abigailhaddad/usaspending-bulk-awards):
+  dup_file: "- {name} ([copy]({url}), {rows} rows)"
+  dup_file_compared: ", compared with {name} ([copy]({url}), {rows} rows)"
+  dup_file_no_earlier: ", compared with no earlier file (FY{fy} had not started at {datestamp})"
+  dup_not_checked: "Not checked: {problems}."
+  dup_identical: >-
+    Two rows are "identical" here when they have the same award (USAspending award unique key), modification
+    number, action date and federal action obligation (to the cent), or the same transaction unique key. Other
+    columns may differ.
+  dup_summary_heading: "## Summary"
+  dup_summary_columns: >-
+    | Kind | Product | Groups | Rows identical to another row | Their obligations (net) | Of those, counted as new
+    by the email |
+  dup_copies: >-
+    Rows identical to another row: the copies after the first in each group (for second copies, the row with the
+    new key; for rows repeating another new row, every row but the lowest key). The CSV lists every copy, including
+    the first.
+  dup_rekeyed_item: "{n} {product} rows ({amount})"
+  dup_rekeyed: >-
+    Also listed in the CSV, but not duplicates: {items} with a new transaction key that are identical to a row in
+    the previous release, where no row in this release has the older key and the same values: one transaction under
+    a new key (kind `rekeyed`).
+  dup_reload: >-
+    {n} of the rows repeating another new row ({amount}) are contract rows last modified inside a known reload
+    window (USAspending's November 2026 reload, fedspendingtransparency/usaspending-api#4855), where both copies are
+    new in this release.
+  dup_by_agency_heading: "## By awarding agency"
+  dup_by_agency_columns: "| Kind | Product | Agency | Rows | Obligations (net) |"
+  dup_groups_heading: "## Largest groups (up to {top}; every group is in the CSV)"
+  dup_groups_columns: "| Kind | Product | Award | Modification | Action date | Amount | Copies (transaction key, file) |"
+  dup_full_list_heading: "## The full list"
+  dup_full_list: >-
+    [{datestamp}.csv]({datestamp}.csv): one line per copy. Columns: {columns}. `copy` says which copy it is;
+    `in_email_totals` whether the {topic} email counted it as new (blank for rows that were not new);
+    `dropped_by_reload_window` marks contract rows the dataset's serve layer drops (the November 2026 reload rule).
+  dup_email_heading: "## What the email did with them"
+  dup_email: >-
+    The monthly email (Federal Data Stories, {topic}) leaves second copies, re-keyed rows and extra copies of a
+    repeated key out of its totals. It counts rows that repeat another new row, since FPDS and USAspending's API list
+    many of them as separate transactions, and says how many there are.

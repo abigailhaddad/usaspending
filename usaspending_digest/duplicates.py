@@ -6,7 +6,7 @@ second_copy  A row whose transaction key is new in this release and that is iden
              action date and amount, to another row in this release whose key was in the previous release: two
              copies of one transaction in this release under different keys. USAspending's November 2026 reload
              added 15,567 of these to the FY2026 contracts file (fedspendingtransparency/usaspending-api#4855).
-same_key     A transaction key that appears more than once in this release's files.
+same_key     A transaction key that appears more than once in the release's files.
 same_action  Two or more rows new in this release (and not one of the above) identical to each other on award,
              modification number, action date and amount. When both copies of a re-published transaction are new
              in the same release they land here. So do real separate transactions: on 12 November 2026 contract
@@ -38,18 +38,14 @@ import duckdb
 
 from . import methods
 from .snapshot import AWARD, KEY
+from .text import TEXT, TOPIC, t
 
 EXCLUDE_SAME_ACTION = {"contracts": False, "assistance": False}
 ALARM_ROWS = 1000
 ALARM_DOLLARS = 1e9
 KINDS = ("second_copy", "same_key", "same_action", "rekeyed")
 DUPLICATE_KINDS = ("second_copy", "same_key", "same_action")    # rekeyed rows are one transaction, not two copies
-LABEL = {
-    "second_copy": "New key, identical to another row in this release whose key was in the previous release",
-    "same_key": "Same transaction key more than once in this release",
-    "same_action": "New rows identical to another new row in this release",
-    "rekeyed": "New key, identical to a previous-release row but to no older-key row in this release (re-keyed)",
-}
+LABEL = TEXT["dup_labels"]
 REPO_URL = methods.REPO
 CSV_COLUMNS = ["release", "product", "kind", "group_id", "copy", "transaction_key", "award_id", "award_unique_key",
                "modification_number", "action_date", "federal_action_obligation", "awarding_agency_code",
@@ -187,12 +183,13 @@ def _files(plan: dict) -> list[str]:
         cc, qq = plan["copies"].get(c), plan["copies"].get(q)
         if not cc or not cc.commit:
             continue
-        line = f"- {archive_name(cc)} ([copy]({releases.HF_URL}/blob/{cc.commit}/{releases.path(p, fy)}), {cc.rows:,} rows)"
+        line = t("dup_file", name=archive_name(cc), url=f"{releases.HF_URL}/blob/{cc.commit}/{releases.path(p, fy)}",
+                 rows=f"{cc.rows:,}")
         if qq and qq.commit:
-            line += (f", compared with {archive_name(qq)} ([copy]({releases.HF_URL}/blob/{qq.commit}/"
-                     f"{releases.path(p, fy)}), {qq.rows:,} rows)")
+            line += t("dup_file_compared", name=archive_name(qq),
+                      url=f"{releases.HF_URL}/blob/{qq.commit}/{releases.path(p, fy)}", rows=f"{qq.rows:,}")
         elif qq:
-            line += f", compared with no earlier file (FY{fy} had not started at {qq.datestamp})"
+            line += t("dup_file_no_earlier", fy=fy, datestamp=qq.datestamp)
         out.append(line)
     return out
 
@@ -208,47 +205,34 @@ def markdown(con: duckdb.DuckDBPyConnection, plan: dict, table: str, top: int = 
     rows, gross = alarm(by_product)
     raised = is_alarm(rows, gross)
     d = releases.ds_date(ds)
-    out = [f"# Rows identical to another row in USAspending's award data archive dated {d:%B} {d.day}, {d.year}", ""]
+    out = [t("dup_title", date=f"{d:%B} {d.day}, {d.year}"), ""]
     if raised:
-        out += [f"**Large batch:** {rows:,} rows identical to another row (second copies, repeated keys and contract "
-                f"rows repeating another new row), {_money(gross)} in absolute amounts. The threshold is "
-                f"{ALARM_ROWS:,} rows or {_money(ALARM_DOLLARS)}.", ""]
-    out += ["Files checked (all-agency Full files from files.usaspending.gov/award_data_archive, as copied to "
-            "huggingface.co/datasets/abigailhaddad/usaspending-bulk-awards):", ""] + _files(plan) + [""]
+        out += [t("dup_large_batch", rows=f"{rows:,}", gross=_money(gross), alarm_rows=f"{ALARM_ROWS:,}",
+                  alarm_dollars=_money(ALARM_DOLLARS)), ""]
+    out += [t("dup_files_checked"), ""] + _files(plan) + [""]
     if plan.get("extra_problems"):
-        out += ["Not checked: " + "; ".join(plan["extra_problems"]) + ".", ""]
-    out += ["Two rows are \"identical\" here when they have the same award (USAspending award unique key), "
-            "modification number, action date and federal action obligation (to the cent), or the same transaction "
-            "unique key. Other columns may differ.", "",
-            "## Summary", "",
-            "| Kind | Product | Groups | Rows identical to another row | Their obligations (net) | Of those, counted "
-            "as new by the email |",
+        out += [t("dup_not_checked", problems="; ".join(plan["extra_problems"])), ""]
+    out += [t("dup_identical"), "", t("dup_summary_heading"), "", t("dup_summary_columns"),
             "|---|---|---:|---:|---:|---:|"]
     for kind in DUPLICATE_KINDS:
         for p in releases.PRODUCTS:
             s = by_product[p][kind]
             out.append(f"| {LABEL[kind]} | {p} | {s['groups']:,} | {s['n']:,} | {_money(s['net'])} | "
                        f"{s['n_counted']:,} |")
-    out += ["", "Rows identical to another row: the copies after the first in each group (for second copies, the "
-            "row with the new key; for rows repeating another new row, every row but the lowest key). The CSV lists "
-            "every copy, including the first.", ""]
+    out += ["", t("dup_copies"), ""]
     rk = [(p, by_product[p]["rekeyed"]) for p in releases.PRODUCTS if by_product[p]["rekeyed"]["n"]]
     if rk:
-        out += ["Also listed in the CSV, but not duplicates: " + " and ".join(
-            f"{s['n']:,} {p} rows ({_money(s['net'])})" for p, s in rk) + " with a new transaction key that are "
-            "identical to a row in the previous release, where no row in this release has the older key and the "
-            "same values: one transaction under a new key (kind `rekeyed`).", ""]
+        out += [t("dup_rekeyed", items=TEXT["and"].join(
+            t("dup_rekeyed_item", n=f"{s['n']:,}", product=p, amount=_money(s["net"])) for p, s in rk)), ""]
     rl = con.execute(f"SELECT count(*), coalesce(sum(federal_action_obligation), 0) FROM {table} "
                      "WHERE extra AND kind = 'same_action' AND dropped_by_reload_window").fetchone()
     if rl[0]:
-        out += [f"{rl[0]:,} of the rows repeating another new row ({_money(rl[1])}) are contract rows last "
-                "modified inside a known reload window (USAspending's November 2026 reload, "
-                "fedspendingtransparency/usaspending-api#4855), where both copies are new in this release.", ""]
+        out += [t("dup_reload", n=f"{rl[0]:,}", amount=_money(rl[1])), ""]
     ag = con.execute(f"""SELECT kind, product, coalesce(awarding_agency_name, awarding_agency_code, '(none)'),
             count(*), sum(federal_action_obligation) FROM {table} WHERE extra AND kind <> 'rekeyed'
         GROUP BY ALL ORDER BY sum(abs(federal_action_obligation)) DESC, count(*) DESC LIMIT 30""").fetchall()
     if ag:
-        out += ["## By awarding agency", "", "| Kind | Product | Agency | Rows | Obligations (net) |",
+        out += [t("dup_by_agency_heading"), "", t("dup_by_agency_columns"),
                 "|---|---|---|---:|---:|"]
         out += [f"| {k} | {p} | {a} | {n:,} | {_money(v or 0)} |" for k, p, a, n, v in ag]
         out += [""]
@@ -258,23 +242,14 @@ def markdown(con: duckdb.DuckDBPyConnection, plan: dict, table: str, top: int = 
                 ORDER BY extra, transaction_key)
         FROM {table} WHERE kind <> 'rekeyed' GROUP BY 1, 2, 3 ORDER BY amt DESC, 1, 2, 3 LIMIT {top}""").fetchall()
     if groups:
-        out += [f"## Largest groups (up to {top}; every group is in the CSV)", "",
-                "| Kind | Product | Award | Modification | Action date | Amount | Copies (transaction key, file) |",
+        out += [t("dup_groups_heading", top=top), "", t("dup_groups_columns"),
                 "|---|---|---|---|---|---:|---|"]
         for k, p, _, aid, url, mod, adate, _, amt, keys in groups:
             award = f"[{aid}]({url})" if url else (aid or "")
             out.append(f"| {k} | {p} | {award} | {mod or ''} | {adate} | {_money(amt or 0)} | {keys} |")
         out += [""]
-    out += ["## The full list", "",
-            f"[{ds}.csv]({ds}.csv): one line per copy. Columns: " + ", ".join(CSV_COLUMNS) + ". `copy` says which "
-            "copy it is; `in_email_totals` whether the USAspending awards email counted it as new (blank for rows "
-            "that were not new); `dropped_by_reload_window` marks contract rows the dataset's serve layer drops "
-            "(the November 2026 reload rule).", "",
-            "## What the email did with them", "",
-            "The monthly email (Federal Data Stories, USAspending awards) leaves second copies, re-keyed rows and "
-            "extra copies of a repeated key out of its totals. It counts rows that repeat another new row, since "
-            "FPDS and USAspending's API list many of them as separate transactions, and says how many there are.",
-            ""]
+    out += [t("dup_full_list_heading"), "", t("dup_full_list", datestamp=ds, columns=", ".join(CSV_COLUMNS), topic=TOPIC),
+            "", t("dup_email_heading"), "", t("dup_email", topic=TOPIC), ""]
     return "\n".join(out), by_product, raised
 
 
@@ -299,7 +274,7 @@ def write(con: duckdb.DuckDBPyConnection, plan: dict, root: Path, out_dir: Path)
         title = f"USAspending archive {d:%B} {d.day}, {d.year}: {rows:,} rows identical to another row"
         alarm_path.write_text(f"{title}\n\n{rows:,} rows identical to another row, {_money(gross)} in absolute "
                               f"amounts (threshold {ALARM_ROWS:,} rows or {_money(ALARM_DOLLARS)}).\n\n"
-                              f"Report: {report_url(ds)}\n\n" + md.split("## By awarding agency")[0], encoding="utf-8")
+                              f"Report: {report_url(ds)}\n\n" + md.split(t("dup_by_agency_heading"))[0], encoding="utf-8")
     elif alarm_path.exists():
         alarm_path.unlink()
     return {"report": str(md_path), "csv": str(csv_path), "alarm": raised, "alarm_rows": rows, "alarm_dollars": gross,

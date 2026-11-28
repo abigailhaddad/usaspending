@@ -57,6 +57,7 @@ GitHub Actions — nothing needs to be run by hand:
 | [`rebuild.yml`](.github/workflows/rebuild.yml) | after a drain with changes | Compacts per-agency raw files into a per-year "serve" layer on HF, mirrors it to R2, regenerates precomputed dashboard aggregates | [`compact_serve.py`](usaspending_archive/compact_serve.py) → [`precompute.py`](usaspending_archive/precompute.py) |
 | [`refresh_reference.yml`](.github/workflows/refresh_reference.yml) | manual | Re-snapshots the small reference/dimension tables (data dictionary, agency crosswalk, etc.) and publishes them to HF | [`reference_data.py`](usaspending_archive/reference_data.py) |
 | [`test.yml`](.github/workflows/test.yml) | every push/PR | Offline pytest suite, no network or credentials | — |
+| [`usaspending_digest.yml`](.github/workflows/usaspending_digest.yml) | daily | Builds the monthly "USAspending awards" email (Federal Data Stories newsletter) once a new archive cycle is on HF: what changed from the previous cycle; saves sent editions to `posts/usaspending/`. How it works: [`methods/usaspending.md`](methods/usaspending.md) | [`usaspending_digest/run.py`](usaspending_digest/run.py) |
 | [`validate.yml`](.github/workflows/validate.yml) | manual | Runs the fetch→convert pipeline for one agency to sanity-check timing/size | [`run_one_agency.py`](usaspending_archive/run_one_agency.py) |
 
 `backfill.py` is the one doing the actual HF writes on the daily schedule — it's

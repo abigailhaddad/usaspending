@@ -1,0 +1,96 @@
+# The "USAspending awards" topic of the Federal Data Stories newsletter (usaspending_digest/).
+#
+# Scheduled daily at 15:47 UTC, after the 09:23 refresh (refresh.yml) has usually drained. USAspending regenerates
+# its archive about once a month (lately on the 6th); the mirror takes a few days to copy a cycle. A run does
+# nothing unless the newest release on the mirror (all four files the digest reads carry the same new archive date
+# in metadata/manifest.json) is newer than every month in posts/usaspending/ and reached the mirror in the past 14
+# days. A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a
+# Buttondown draft.
+#
+# Manual runs never send: dry-run writes out/ (uploaded as a run artifact); draft saves a draft; example saves a
+# draft labelled [Example] (edition <month>-example) and emails a test copy to the PREVIEW_TO secret only.
+#
+# Secrets: BUTTONDOWN_API_KEY (draft/send/example), PREVIEW_TO (a secret so the address stays out of this public
+# repo's logs).
+name: USAspending awards email
+
+on:
+  schedule:
+    - cron: "47 15 * * *"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Archive datestamp YYYYMMDD (blank = newest release, scheduled-job rules)"
+        required: false
+      mode:
+        description: "dry-run writes files only; draft saves a Buttondown draft (manual runs never send)"
+        type: choice
+        options: [dry-run, draft]
+        default: dry-run
+      example:
+        description: "Example: labelled draft plus a test copy to the PREVIEW_TO secret only (overrides mode)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # commits posts/usaspending/ after a real send, for data-stories.abigailhaddad.com
+
+concurrency:
+  group: usaspending-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}
+      PREVIEW_TO: ${{ secrets.PREVIEW_TO }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # releases.py reads the manifest's git history to find each earlier month's copy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-digest.txt
+      - run: python -m pytest -q tests/test_usaspending_digest.py
+      - name: Build the email
+        run: |
+          set -o pipefail
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            if [ "${{ vars.SEND_ENABLED }}" = "true" ]; then MODE=send; else MODE=draft; fi
+            ARGS=(--mode "$MODE")
+          elif [ "${{ inputs.example }}" = "true" ]; then
+            if [ -z "$PREVIEW_TO" ]; then echo "::error::PREVIEW_TO secret not set"; exit 1; fi
+            ARGS=(--mode draft --example --preview-to "$PREVIEW_TO")
+          else
+            ARGS=(--mode "${{ inputs.mode }}")
+          fi
+          if [ -n "${{ inputs.release }}" ]; then ARGS+=(--release "${{ inputs.release }}"); fi
+          python -m usaspending_digest.run "${ARGS[@]}" --out out 2> >(tee out-stderr.log >&2)
+      - name: Keep the email and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: usaspending-digest-${{ github.run_id }}
+          path: |
+            out/
+            out-stderr.log
+          retention-days: 90
+          if-no-files-found: ignore
+      - name: Save the sent edition for the site
+        # posts/ holds only real sends (never dry runs, drafts or examples); data-stories.abigailhaddad.com reads it.
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add posts/ 2>/dev/null || true
+          if git diff --cached --quiet; then echo "No new posts."; exit 0; fi
+          git commit -m "Posts: $(git diff --cached --name-only | tr '\n' ' ') [skip ci]"
+          for attempt in 1 2 3 4 5; do
+            git push origin HEAD:main && exit 0
+            git fetch origin main && git rebase origin/main || { git rebase --abort; exit 1; }
+          done
+          exit 1

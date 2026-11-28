@@ -147,10 +147,12 @@ def snapshot_all() -> list[str]:
             print(f"{name:20s} FAILED: {exc}")
     if os.environ.get("HF_TOKEN"):  # publish to the HF dataset's reference/ folder
         from huggingface_hub import HfApi
+
+        from .publish import hf_retry
         api = HfApi(token=os.environ["HF_TOKEN"])
         for p in sorted(written):
-            api.upload_file(path_or_fileobj=str(p), path_in_repo=f"reference/{p.name}",
-                            repo_id="abigailhaddad/usaspending-bulk-awards", repo_type="dataset")
+            hf_retry(api.upload_file, path_or_fileobj=str(p), path_in_repo=f"reference/{p.name}",
+                     repo_id="abigailhaddad/usaspending-bulk-awards", repo_type="dataset")
             print(f"uploaded reference/{p.name}")
     return failed
 

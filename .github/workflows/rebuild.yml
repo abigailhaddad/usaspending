@@ -32,6 +32,7 @@ on:
 
 permissions:
   contents: write
+  issues: write     # notify job opens/comments an issue when a run fails
 
 concurrency:
   group: urgency-downstream
@@ -138,8 +139,12 @@ jobs:
           # incremental, so each pass only re-uploads what the last one failed to
           # land. Without this, one stray InternalError sinks the whole rebuild.
           for i in 1 2 3 4 5; do
+            # --region auto: R2 rejects AWS region names. Run 43941716632 (2026-11-16)
+            # failed all 5 passes on "InvalidRegionName ... 'us-west-2'" with no
+            # region set here; pinning it stops the CLI picking one up from the runner.
             if aws s3 sync hf_serve/serve "s3://usaspending/bulk-awards/serve" \
-                 --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" --no-progress; then
+                 --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+                 --region auto --no-progress; then
               echo "R2 sync complete (pass $i)"; exit 0
             fi
             echo "R2 sync pass $i hit failures — retrying remaining objects"; sleep $((i * 10))
@@ -172,9 +177,37 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add site/public/precomputed
-          git commit -m "Regenerate precomputed dashboard aggregates [skip ci]" || { echo "no changes"; exit 0; }
-          # main may have advanced while we ran — rebase onto it before pushing
-          git fetch origin main
-          git rebase origin/main
-          git push origin HEAD:main
+          # checkout gives the commit that STARTED this run, so a precompute commit
+          # pushed by an earlier queued run is not in our base, and rebasing onto it
+          # conflicts on every regenerated JSON (run 43494219974, 2026-11-13). This
+          # job's output is the complete new state of site/public/precomputed, so put
+          # it on top of the current main instead of rebasing.
+          OUT=$(mktemp -d)
+          cp -a site/public/precomputed "$OUT/"
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            rm -rf site/public/precomputed
+            cp -a "$OUT/precomputed" site/public/
+            git add -A site/public/precomputed
+            if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+            git commit -q -m "Regenerate precomputed dashboard aggregates [skip ci]"
+            git push origin HEAD:main && exit 0
+            echo "push race, retry $i"; sleep $((RANDOM % 8 + 3))
+          done
+          echo "::error::could not push precomputed JSON after 5 attempts"
+          exit 1
+
+  notify:
+    needs: [plan, compact, sync_r2, precompute]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open or comment on issue on failure
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          title="Rebuild downstream failed"
+          body="Run failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Jobs: plan=${{ needs.plan.result }}, compact=${{ needs.compact.result }}, sync_r2=${{ needs.sync_r2.result }}, precompute=${{ needs.precompute.result }}. A compact failure can be the shrink guard refusing a serve file (see its log); sync_r2/precompute failures leave R2 and the site on the previous serve layer."
+          num=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number -q '.[0].number')
+          if [ -n "$num" ]; then gh issue comment "$num" -R "$GITHUB_REPOSITORY" --body "$body"; else gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"; fi

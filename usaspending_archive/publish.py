@@ -52,6 +52,33 @@ def publish_to_hf(files: list[tuple[Path, str]], repo_id: str, token: str | None
                 time.sleep(min(10 * 2 ** attempt, 120))
 
 
+_RETRY_STATUS = {429, 500, 502, 503, 504}
+
+
+def _retryable(exc: Exception) -> bool:
+    """True for HF rate limits (429), server errors (5xx) and dropped connections."""
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    if status is not None:
+        return status in _RETRY_STATUS
+    name = type(exc).__name__
+    return isinstance(exc, (ConnectionError, TimeoutError)) or any(
+        k in name for k in ("Connect", "Timeout", "Protocol"))
+
+
+def hf_retry(fn, *args, tries: int = 4, base_delay: float = 10, **kwargs):
+    """Call an HF API function, retrying 429/5xx/connection errors with exponential
+    backoff (10s, 20s, 40s). Any other error, or the last try's error, is re-raised."""
+    for attempt in range(tries):
+        try:
+            return fn(*args, **kwargs)
+        except Exception as exc:
+            if attempt == tries - 1 or not _retryable(exc):
+                raise
+            delay = base_delay * 2 ** attempt
+            print(f"  HF call failed ({type(exc).__name__}: {exc}); retry {attempt + 1}/{tries - 1} in {delay:.0f}s")
+            time.sleep(delay)
+
+
 def r2_client():
     import boto3
     return boto3.client(

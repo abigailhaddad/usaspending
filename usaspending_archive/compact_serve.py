@@ -37,6 +37,7 @@ from pathlib import Path
 import duckdb
 
 from .manifest import load
+from .publish import hf_retry
 
 HF_REPO = "abigailhaddad/usaspending-bulk-awards"
 ROOT = Path(__file__).resolve().parent.parent
@@ -223,7 +224,8 @@ def main() -> int:
             if not check_before_replace(con, api, product, fy, out, allow_shrink):
                 refused.append(f"serve/{product}/{fy}.parquet")
                 continue
-            api.upload_file(
+            hf_retry(
+                api.upload_file,
                 path_or_fileobj=str(out), path_in_repo=f"serve/{product}/{fy}.parquet",
                 repo_id=HF_REPO, repo_type="dataset",
                 commit_message=f"serve {product} {fy} ({rows:,} rows)",

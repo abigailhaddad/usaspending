@@ -40,6 +40,7 @@ on:
 permissions:
   contents: write   # commit the updated manifest
   actions: write    # self-chain via gh workflow run
+  issues: write     # open/comment an issue when a run fails
 
 concurrency:
   group: usaspending-backfill
@@ -165,3 +166,13 @@ jobs:
         if: always()
         run: |
           { echo '## Backfill run'; echo '```'; cat run.log 2>/dev/null | tail -40; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open or comment on issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          title="Backfill / refresh failed"
+          body="Run failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. The raw layer on Hugging Face keeps whatever the last successful commit wrote; the manifest records only files that landed. See the Backfill step log (non-IP error, IP block that never lifted, or a chain dispatch that failed)."
+          num=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number -q '.[0].number')
+          if [ -n "$num" ]; then gh issue comment "$num" -R "$GITHUB_REPOSITORY" --body "$body"; else gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"; fi

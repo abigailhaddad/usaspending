@@ -112,3 +112,22 @@ jobs:
           if [ "$N" != "0" ]; then echo "Issue already open or closed for: $TITLE"; exit 0; fi
           tail -n +3 out/duplicates_alarm.md > out/issue-body.md
           gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body-file out/issue-body.md
+
+  # A separate job so it also runs when digest hits its timeout (that run ends "cancelled", which a failure() step
+  # inside the job never sees). Copied from ota-watch. Scheduled runs and manual draft runs only: dry-run and example
+  # dispatches are tests and open no issue.
+  notify:
+    needs: digest
+    if: ${{ always() && (needs.digest.result == 'failure' || needs.digest.result == 'cancelled') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.example && inputs.mode != 'dry-run')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or comment on issue on failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="USAspending awards email run failed"
+          body="Run ${{ needs.digest.result }} (${{ github.event_name }}): $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          num=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number -q '.[0].number')
+          if [ -n "$num" ]; then gh issue comment "$num" -R "$GITHUB_REPOSITORY" --body "$body"; else gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"; fi

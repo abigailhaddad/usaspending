@@ -90,8 +90,8 @@ text:
     don't cover)
   note_where: this release's files
   note_in_all: >-
-    {space}In all, {where} have {n} rows ({amount}) identical to another row; each is listed in the [duplicates
-    report]({url}).
+    {space}In all, {where} have {n} rows ({amount} in absolute amounts) identical to another row, as counted in the
+    [duplicates report]({url}).
   files_link: "[{product} FY{fy}]({url})"
   files_line: >-
     **The files:** {links} and {last} on Hugging Face, copies of USAspending's [Award Data

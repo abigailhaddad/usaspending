@@ -288,9 +288,12 @@ def test_report_files_and_alarm(tmp_path):
     assert "**Large batch:**" in md and "error" not in md.lower() and "fraud" not in md.lower()
     f["duplicates_report"] = {"url": duplicates.report_url("20261106"), "alarm": True, "by_product": d["by_product"]}
     note = render.note(f)
-    assert ("In all, this release's files have 2 rows ($5.0 billion) identical to another row; each is listed in the "
-            "[duplicates report](https://github.com/abigailhaddad/usaspending/blob/main/reports/duplicates/"
-            "20261106.md).") in note
+    rows, gross = duplicates.alarm(d["by_product"])
+    assert (f"In all, this release's files have {rows} rows ($5.0 billion in absolute amounts) identical to another "
+            "row, as counted in the [duplicates report](https://github.com/abigailhaddad/usaspending/blob/main/"
+            "reports/duplicates/20261106.md).") in note
+    assert (tmp_path / "out/duplicates_alarm.md").read_text().startswith(
+        f"USAspending archive November 6, 2026: {rows} rows")   # the email and the report give the same count
     f["duplicates_report"]["extra"] = [("contracts", 2025)]
     assert ("In all, this release's files (including the FY2025 contracts file, which USAspending also regenerated "
             "and the totals above don't cover) have 2 rows") in render.note(f)

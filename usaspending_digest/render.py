@@ -233,15 +233,15 @@ def duplicate_note(f: dict) -> str:
             t("note_rows", n=n(d["n_counted"]), w=PRODUCT_WORDS[prod], amount=signed(d["net_counted"])) for prod, d in same))
     rep = f.get("duplicates_report")
     if rep:
-        kinds = ("second_copy", "same_key", "same_action")
-        rows = sum(s[k]["n"] for s in rep["by_product"].values() for k in kinds)
-        net = sum(s[k]["net"] for s in rep["by_product"].values() for k in kinds)
+        # the same rows and absolute dollars as the report's own headline (duplicates.alarm), so the two agree
+        from .duplicates import alarm
+        rows, gross = alarm(rep["by_product"])
         ex = rep.get("extra", [])
         extra = AND.join(t("note_extra_item", fy=fy, product=prod) for prod, fy in ex)
         where = (t("note_where_extra", extra=extra, files=count("note_files_word", len(ex))) if extra
                  else t("note_where"))
         if rows:
-            out += t("note_in_all", where=where, n=n(rows), amount=signed(net), url=rep["url"])
+            out += t("note_in_all", where=where, n=n(rows), amount=money(gross), url=rep["url"])
     return out
 
 

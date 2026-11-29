@@ -17,8 +17,11 @@ import json
 import sys
 from pathlib import Path
 
-from . import duplicates, facts, posts, releases, render, snapshot
-from .text import t
+from topic_mail import posts
+
+from . import duplicates, facts, releases, render, snapshot
+from .methods import SLUG
+from .text import TOPIC, t
 
 MAX_AGE_DAYS = 14
 
@@ -67,7 +70,7 @@ def main(argv=None) -> int:
     if not ds:
         log({"no_release": None})
         return 0 if not a.release else 1
-    posted = posts.posted_months(a.root)
+    posted = [w[:4] + w[5:7] for w in posts.posted_weeks(a.root, SLUG, monthly=True)]   # YYYYMM of each month sent
     is_posted = bool(posted and ds[:6] <= posted[-1])
     up = releases.reached_mirror(manifest, ds)
     age = (dt.datetime.now(dt.timezone.utc) - up).days if up else None
@@ -91,10 +94,10 @@ def main(argv=None) -> int:
         from topic_mail import send
         subject = (t("example_prefix") if a.example else "") + e["subject"]
         edition = e["edition"] + ("-example" if a.example else "")
-        r = send(posts.TOPIC, subject[:250], e["body"], edition=edition, mode=a.mode, preview_to=a.preview_to or None)
-        log({"topic": posts.TOPIC, "edition": edition, **{x: r.get(x) for x in ("action", "id", "status")}})
+        r = send(TOPIC, subject[:250], e["body"], edition=edition, mode=a.mode, preview_to=a.preview_to or None)
+        log({"topic": TOPIC, "edition": edition, **{x: r.get(x) for x in ("action", "id", "status")}})
         if a.mode == "send" and not a.example and posts.was_sent(r):
-            p = posts.write_post(a.root, e["edition"], e["subject"], e["body"])
+            p = posts.write_post(a.root, TOPIC, SLUG, e["edition"], e["subject"], e["body"])
             log({"post": str(p)})
     return 0
 

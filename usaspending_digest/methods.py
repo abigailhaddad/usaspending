@@ -1,6 +1,6 @@
 """How this topic's email is made. Shown on data-stories.abigailhaddad.com/usaspending/#how (from
 methods/usaspending.md, which `python -m usaspending_digest.methods` writes from text.yaml's `methods`); each email
-ends with one line linking there. Keep it in step with releases.py, facts.py, render.py and run.py;
+ends with topic-mail's footer line linking there. Keep it in step with releases.py, facts.py, render.py and run.py;
 tests/test_usaspending_digest.py checks the committed file matches.
 """
 from __future__ import annotations
@@ -10,13 +10,8 @@ from pathlib import Path
 
 from .text import REPO, t
 
-SITE = "https://data-stories.abigailhaddad.com"
 SLUG = "usaspending"
 G = f"{REPO}/blob/main"
-
-
-def footer() -> str:
-    return t("footer", site=SITE, slug=SLUG, repo=REPO)
 
 
 def text() -> str:

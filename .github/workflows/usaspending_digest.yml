@@ -62,19 +62,17 @@ jobs:
       - run: pip install -r requirements-digest.txt
       - run: python -m pytest -q tests/test_usaspending_digest.py
       - name: Build the email
-        run: |
-          set -o pipefail
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            if [ "${{ vars.SEND_ENABLED }}" = "true" ]; then MODE=send; else MODE=draft; fi
-            ARGS=(--mode "$MODE")
-          elif [ "${{ inputs.example }}" = "true" ]; then
-            if [ -z "$PREVIEW_TO" ]; then echo "::error::PREVIEW_TO secret not set"; exit 1; fi
-            ARGS=(--mode draft --example --preview-to "$PREVIEW_TO")
-          else
-            ARGS=(--mode "${{ inputs.mode }}")
-          fi
-          if [ -n "${{ inputs.release }}" ]; then ARGS+=(--release "${{ inputs.release }}"); fi
-          python -m usaspending_digest.run "${ARGS[@]}" --out out 2> >(tee out-stderr.log >&2)
+        # topic-mail's send-mode action turns the event and inputs into --mode/--example/--preview-to (schedule: send
+        # with SEND_ENABLED "true", else draft; example: draft plus a test copy; dispatch: the mode input).
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@3d09370
+        env:
+          RELEASE: ${{ inputs.release }}
+        with:
+          run: python -m usaspending_digest.run "$@" ${RELEASE:+--release "$RELEASE"} --out out 2> >(tee out-stderr.log >&2)
+          example: ${{ inputs.example }}
+          mode: ${{ inputs.mode }}
+          send-enabled: ${{ vars.SEND_ENABLED }}
+          preview-to: ${{ secrets.PREVIEW_TO }}
       - name: Keep the email and log
         if: always()
         uses: actions/upload-artifact@v4
@@ -113,21 +111,18 @@ jobs:
           tail -n +3 out/duplicates_alarm.md > out/issue-body.md
           gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body-file out/issue-body.md
 
-  # A separate job so it also runs when digest hits its timeout (that run ends "cancelled", which a failure() step
-  # inside the job never sees). Copied from ota-watch. Scheduled runs and manual draft runs only: dry-run and example
-  # dispatches are tests and open no issue.
+  # topic-mail's notify workflow: a separate job, so it also runs when digest hits its timeout (that run ends
+  # "cancelled", which a failure() step inside the job never sees). Scheduled runs and manual draft runs open or
+  # comment on the issue; dry-run and example dispatches are tests and open nothing.
   notify:
     needs: digest
-    if: ${{ always() && (needs.digest.result == 'failure' || needs.digest.result == 'cancelled') && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.example && inputs.mode != 'dry-run')) }}
-    runs-on: ubuntu-latest
+    if: always()
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@3d09370
     permissions:
       issues: write
-    steps:
-      - name: Open or comment on issue on failure
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          title="USAspending awards email run failed"
-          body="Run ${{ needs.digest.result }} (${{ github.event_name }}): $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          num=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number -q '.[0].number')
-          if [ -n "$num" ]; then gh issue comment "$num" -R "$GITHUB_REPOSITORY" --body "$body"; else gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"; fi
+    with:
+      result: ${{ needs.digest.result }}
+      title: USAspending awards email run failed
+      example: ${{ inputs.example == true }}
+      mode: ${{ inputs.mode || '' }}
+      show_event: true

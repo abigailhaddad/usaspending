@@ -1,2 +1,3 @@
 -r requirements.txt
+-r requirements-digest.txt   # topic-mail: the email tests import it
 pytest>=8.0

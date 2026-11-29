@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import datetime as dt
 
+from topic_mail import footer, how_url
+
 from . import releases
-from .methods import footer
-from .text import TEXT, count, t
+from .methods import SLUG
+from .text import REPO, TEXT, count, t
 
 LEAD_MIN_DOLLARS = 1e9       # a dollar change must move at least $1 billion...
 LEAD_MIN_DOLLAR_BASE = 250e6  # ...from at least $250 million, so the ratio means something
@@ -249,5 +251,5 @@ def files_line(f: dict) -> str:
 
 def body(f: dict) -> str:
     out = [lead(f), ""] + [f"- {b}" for b in bullets(f)] + [""]
-    out += [f"*{note(f)}*", "", files_line(f), "", footer()]
+    out += [f"*{note(f)}*", "", files_line(f), "", footer(how_url(SLUG), REPO, claude=False)]
     return "\n".join(out) + "\n"

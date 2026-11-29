@@ -1,17 +1,17 @@
 """The email: releases, facts, rendering, the send guards, posts and methods. Offline."""
-import ast
 import datetime as dt
-import re
 from pathlib import Path
 
 import duckdb
 import pytest
 import yaml
 
+from topic_mail import checks, how_url, posts
+
 from usaspending_archive.compact_serve import reload_dedupe_select
-from usaspending_digest import duplicates, facts, methods, posts, releases, render, run
+from usaspending_digest import duplicates, facts, methods, releases, render, run
 from usaspending_digest.releases import Copy, Version
-from usaspending_digest.text import TEXT, TOPIC
+from usaspending_digest.text import REPO, TEXT, TOPIC
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -325,9 +325,8 @@ def test_render_lead_floors_and_standing_facts():
     assert any(x.startswith("**Most new contract obligations:** the General Services Administration") for x in b)
     assert not any(x.startswith("**Most new assistance obligations:**") for x in b)   # HHS led both months
     body = render.body(f)
-    assert "re-published under new IDs" in body and body.rstrip().splitlines()[-1] == methods.footer()
-    assert methods.footer() == ("[How this is made](https://data-stories.abigailhaddad.com/usaspending/#how) · "
-                                "[Code](https://github.com/abigailhaddad/usaspending)")
+    assert "re-published under new IDs" in body
+    assert not checks.footer_problems(body, how_url(methods.SLUG), REPO, claude=False)   # code-only topic
     assert duplicates.REPO_URL == methods.REPO
     assert "[NEW CO](https://www.usaspending.gov/award/CONT_AWD_BBB1_9700/)" in body
     assert "[Example]" not in render.subject(f) and not any(ch.isdigit() for ch in render.subject(f).replace("2026", ""))
@@ -341,16 +340,12 @@ def test_money():
 # ── posts, methods, guards ───────────────────────────────────────────────
 
 def test_posts(tmp_path):
-    body = 'Lead "quoted": here\n\n- item\n'
-    p = posts.write_post(tmp_path, "2026-11-01", "USAspending's November 2026 award data is out", body,
-                         sent_at="2026-11-12T17:00:00Z")
-    assert p == tmp_path / "posts" / "usaspending" / "2026-11-01.md"
-    _, front, rest = p.read_text(encoding="utf-8").split("---\n", 2)
-    meta = yaml.safe_load(front)
-    assert meta["topic"] == TOPIC and meta["slug"] == "usaspending" and str(meta["week"]) == "2026-11-01"
-    assert rest == body
-    assert posts.posted_months(tmp_path) == ["202611"]
-    assert posts.was_sent({"status": "about_to_send"}) and not posts.was_sent({"status": "draft"})
+    """A sent edition's post, written the way run.py writes it, meets the hub's contract, and so do the committed ones."""
+    posts.write_post(tmp_path, TOPIC, methods.SLUG, "2026-11-01", "USAspending's November 2026 award data is out",
+                     'Lead "quoted": here\n\n- item\n', sent_at="2026-11-12T17:00:00Z")
+    assert not checks.post_problems(tmp_path, {methods.SLUG: TOPIC}, monthly=[methods.SLUG])
+    assert not checks.post_problems(ROOT, {methods.SLUG: TOPIC}, monthly=[methods.SLUG])
+    assert [w[:4] + w[5:7] for w in posts.posted_weeks(tmp_path, methods.SLUG, monthly=True)] == ["202611"]
 
 
 def test_methods_file_is_current():
@@ -368,7 +363,7 @@ def guard(monkeypatch, age_days, built, newest="20261106"):
 def test_scheduled_run_is_a_no_op_when_posted_or_stale(monkeypatch, tmp_path):
     built = []
     guard(monkeypatch, 2, built)
-    posts.write_post(tmp_path, "2026-11-01", "s", "b")
+    posts.write_post(tmp_path, TOPIC, methods.SLUG, "2026-11-01", "s", "b")
     assert run.main(["--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")]) == 0
     guard(monkeypatch, 20, built)
     assert run.main(["--mode", "send", "--root", str(tmp_path / "empty"), "--out", str(tmp_path / "out")]) == 0
@@ -406,56 +401,11 @@ def test_year_end_note():
 
 
 # ── the methods page hard-codes nothing that can drift ──────────────────
-# methods/usaspending.md links to the code that holds the rules instead of repeating them: no model ids, no dollar amounts, no
-# numbers, and no term, label or pattern copied from the rules code.
+# methods/usaspending.md links to the code that holds the rules instead of repeating them: no model ids, no dollar
+# amounts, no numbers, and no term, label or pattern copied from the rules code.
 METHODS_RULES = [ROOT / f for f in ("usaspending_digest/facts.py", "usaspending_digest/render.py", "usaspending_digest/duplicates.py", "usaspending_digest/run.py", "usaspending_digest/releases.py", "usaspending_digest/snapshot.py")]
-METHODS_ALLOWED_NUMBERS = set()
 
 
-def _rule_strings(paths):
-    """What a methods page could copy from the rules code: every string in a module-level constant (term lists,
-    labels, settings) and every regex pattern, plus each plain-words alternative inside a pattern ("not awarded" in
-    r"not (?:been )?awarded|..."). Left out: URLs, strings under 8 characters, and single words under 12 (common
-    words such as "contracts" would match any description)."""
-    out = set()
-    for p in paths:
-        tree = ast.parse(p.read_text(encoding="utf-8"))
-        found = []
-        for n in tree.body:
-            if isinstance(n, (ast.Assign, ast.AnnAssign)):
-                targets = n.targets if isinstance(n, ast.Assign) else [n.target]
-                if any(isinstance(t, ast.Name) and t.id.isupper() for t in targets) and n.value is not None:
-                    found += [c.value for c in ast.walk(n.value) if isinstance(c, ast.Constant) and isinstance(c.value, str)]
-        for n in ast.walk(tree):
-            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
-                    and n.func.value.id == "re" and n.args and isinstance(n.args[0], ast.Constant)
-                    and isinstance(n.args[0].value, str)):
-                found.append(n.args[0].value)
-        for s in found:
-            for piece in [s] + s.split("|"):
-                piece = re.sub(r"\\b|\(\?:|[()?]", "", piece).strip()
-                if len(piece) < 8 or piece.startswith("http") or "\n" in piece:
-                    continue
-                if re.fullmatch(r"\w+", piece) and len(piece) < 12:
-                    continue
-                out.add(piece)
-    return out
-
-
-def test_methods_has_no_model_id_or_dollars():
-    md = (ROOT / "methods/usaspending.md").read_text(encoding="utf-8")
-    assert "claude-" not in md.lower()
-    assert not re.search(r"\$\s?\d", md)
-
-
-def test_methods_has_no_numbers_outside_links():
-    prose = re.sub(r"\[[^\]]*\]\([^)]*\)", " ", (ROOT / "methods/usaspending.md").read_text(encoding="utf-8"))
-    assert set(re.findall(r"\d[\d,.]*", prose)) <= METHODS_ALLOWED_NUMBERS
-
-
-def test_methods_copies_nothing_from_the_rules_code():
-    prose = re.sub(r"\]\([^)]*\)", "]", (ROOT / "methods/usaspending.md").read_text(encoding="utf-8")).lower()
-    rules = _rule_strings(METHODS_RULES) | set(TEXT["dup_labels"].values())   # the report's labels moved to text.yaml
-    copied = sorted(s for s in rules
-                    if re.search(r"(?<!\w)" + re.escape(s.lower()) + r"(?!\w)", prose))
-    assert not copied, copied
+def test_methods_page_hard_codes_nothing_that_drifts():
+    rules = checks.rule_strings(METHODS_RULES) | set(TEXT["dup_labels"].values())   # the report's labels are in text.yaml
+    assert not checks.methods_problems(ROOT / "methods" / "usaspending.md", forbidden=rules)

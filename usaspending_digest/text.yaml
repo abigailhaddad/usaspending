@@ -15,7 +15,6 @@ text:
   # ── the email ──
   subject: "USAspending's {month} award data is out"
   example_prefix: "[Example] "
-  footer: "[How this is made]({site}/{slug}/#how) · [Code]({repo})"
   product_word: {contracts: contract, assistance: assistance}
   product_title: {contracts: Contracts, assistance: "Grants, loans and other assistance"}
   billions: "${x} billion"

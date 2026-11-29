@@ -3,11 +3,17 @@
     python -m usaspending_digest.run --mode dry-run --out out/              # newest release, files only
     python -m usaspending_digest.run --release 20261106 --mode draft --example --preview-to you@example.org
 
-With no --release this is the scheduled job: it does nothing unless the newest release on the mirror (all four
-files it reads carry that archive datestamp in metadata/manifest.json) is newer than every month in
-posts/usaspending/ and its last file reached the mirror in the past MAX_AGE_DAYS days. mode=send is refused for
-anything else: an --example, a --release that isn't that one, or an old release. --mode dry-run writes out/ only;
-draft saves a Buttondown draft; send sends to the topic's subscribers.
+With no --release this is the scheduled job, for the newest release on the mirror (all four files it reads carry
+that archive datestamp in metadata/manifest.json):
+- already posted (not newer than every month in posts/usaspending/): nothing to do, exit 0
+- unposted and its last file reached the mirror in the past MAX_AGE_DAYS days: built (and sent or drafted)
+- unposted but older than that, once posts/usaspending/ has an edition: a month was missed, so nothing is built and
+  the run exits STALE_EXIT, which fails the job so the notify job opens an issue; `--release <it> --mode send` sends it
+- unposted and older than that with no edition posted yet (before launch): nothing to do, exit 0; the first edition is
+  a fresh release, or one sent with an explicit --release
+mode=send is refused for an --example and for a --release that isn't the newest release or is already posted; an
+explicit --release may send the newest release however old it is. --mode dry-run writes out/ only; draft saves a
+Buttondown draft; send sends to the topic's subscribers.
 """
 from __future__ import annotations
 
@@ -24,6 +30,7 @@ from .methods import SLUG
 from .text import TOPIC, t
 
 MAX_AGE_DAYS = 14
+STALE_EXIT = 4   # the scheduled run found an unposted release older than MAX_AGE_DAYS after launch
 
 
 def log(x) -> None:
@@ -78,12 +85,19 @@ def main(argv=None) -> int:
     if not a.release and is_posted:
         log({"nothing_to_do": f"{ds} already posted"})
         return 0
-    if not a.release and (age is None or age > MAX_AGE_DAYS):
-        log({"nothing_to_do": f"{ds} reached the mirror {age} days ago (over {MAX_AGE_DAYS}); not a new release"})
+    stale = age is None or age > MAX_AGE_DAYS
+    if not a.release and stale and posted:
+        log({"MISSED": f"{ds} is newer than the last month posted ({posted[-1]}) but reached the mirror {age} days ago "
+                       f"(over {MAX_AGE_DAYS}), so the scheduled run will not send it. Send it with --release {ds} "
+                       f"--mode send, or let the next release replace it."})
+        return STALE_EXIT
+    if not a.release and stale:
+        log({"nothing_to_do": f"{ds} reached the mirror {age} days ago (over {MAX_AGE_DAYS}) and nothing is posted "
+                              f"yet; send it with --release {ds} --mode send, or wait for the next release"})
         return 0
-    if a.mode == "send" and (ds != newest or is_posted or age is None or age > MAX_AGE_DAYS):
-        ap.error(f"refusing to send {ds}: only the newest release ({newest}), unsent and under "
-                 f"{MAX_AGE_DAYS} days old, is ever sent")
+    if a.mode == "send" and (ds != newest or is_posted or (stale and not a.release)):
+        ap.error(f"refusing to send {ds}: only the newest release ({newest}), unsent, is ever sent (and the scheduled "
+                 f"run only when it is under {MAX_AGE_DAYS} days old)")
 
     a.out.mkdir(parents=True, exist_ok=True)
     e = build(ds, a.cache, a.root, a.out)

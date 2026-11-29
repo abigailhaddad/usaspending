@@ -4,7 +4,8 @@
 # its archive about once a month (lately on the 6th); the mirror takes a few days to copy a cycle. A run does
 # nothing unless the newest release on the mirror (all four files the digest reads carry the same new archive date
 # in metadata/manifest.json) is newer than every month in posts/usaspending/ and reached the mirror in the past 14
-# days. A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a
+# days. Once an edition is posted, an unposted release older than that fails the run (exit 4, so notify opens an
+# issue); send it from a checkout with `--release <datestamp> --mode send`. A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a
 # Buttondown draft.
 #
 # Manual runs never send: dry-run writes out/ (uploaded as a run artifact); draft saves a draft; example saves a

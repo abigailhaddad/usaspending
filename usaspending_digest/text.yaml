@@ -26,22 +26,21 @@ text:
 
   measure_new_obligations: "new {w} obligations"
   measure_deobligations: "{w} deobligations"
-  measure_new_awards: "new {w} awards"
   measure_agency_obligations: "new {w} obligations at {agency}"
-  measure_terminations: contract terminations
 
   lead_not_comparable: >-
     USAspending's {month} award data is out. The mirror has no copy of an earlier release to measure the
     {prev_month} release's changes against, so there are no comparisons this month.
   lead_no_change: "USAspending's {month} award data is out, with no large changes from the {prev_month} release."
+  heading_top: Top item
   lead: >-
-    The biggest change in USAspending's {month} award data: {measure}, {now}, {direction} from {before} in the
-    {prev_month} release.{note}
+    The biggest change in USAspending's {month} award data: {measure}, {direction} {diff} from the {prev_month}
+    release.{note}
   year_end_prev: >-
-    {space}The {prev_month} release was the first after the fiscal year ended Sept. 30, so changes from it partly
-    reflect year-end spending.
+    {space}The {prev_month} release was the first after the fiscal year ended in September, so changes from it
+    partly reflect year-end spending.
   year_end_this: >-
-    {space}This is the first release after the fiscal year ended Sept. 30, so changes partly reflect year-end
+    {space}This is the first release after the fiscal year ended in September, so changes partly reflect year-end
     spending.
 
   same_as: "the same as the {prev_month} release"
@@ -52,6 +51,7 @@ text:
 
   bullet_product: "**{title}:** {net} obligated in {n} new transactions{move}. That is net of {deob} in deobligations."
   bullet_move: ", {move}"
+  bullet_republished: " Not counted: {n} {w} rows ({amount}) that USAspending published a second time under new IDs."
   bullet_new_awards: "**New {w} awards:** {n}{move}, obligating {amount} so far.{top}"
   bullet_new_awards_move: " ({move})"
   bullet_biggest: " The biggest:"
@@ -77,9 +77,6 @@ text:
     {space}Each comparison is with the {prev_month} release's new transactions, measured the same way against the
     release before it, so both are at the same stage.
   note_rows: "{n} {w} rows ({amount})"
-  note_republished: >-
-    {space}Not counted as new: {items} that USAspending re-published under new IDs, repeating another row on award,
-    modification, date and amount.
   note_gone_item: "{n} {w} transactions (net {amount})"
   note_gone: "{space}{items} in the {prev_month} files are gone from this release's."
   note_same_key: >-

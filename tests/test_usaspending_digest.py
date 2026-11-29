@@ -313,19 +313,27 @@ def test_extra_years_in_the_plan():
 
 def test_render_lead_floors_and_standing_facts():
     f = sample_facts()
-    # contracts: new awards 2 vs 1 and terminations 1 vs 1 are under the count floors; new contract obligations
-    # $7.0B vs $5.0B (x1.4); assistance $15B vs $3B (x5.0, the largest)
-    assert render.lead(f) == ("The biggest change in USAspending's November 2026 award data: new assistance "
-                              "obligations, $16.0 billion, up from $3.0 billion in the October release."
-                              " The October release was the first after the fiscal year ended Sept. 30, so changes from it "
-                              "partly reflect year-end spending.")
+    # dollar changes: new contract obligations $5.0B -> $7.0B (+$2.0B), at GSA $0 -> $4.0B (+$4.0B); new
+    # assistance obligations $3.0B -> $16.0B (+$13.0B, the largest), at HHS the same. Counts never lead.
+    assert render.lead(f) == ("The biggest change in USAspending's November award data: new assistance "
+                              "obligations, up $13.0 billion from the October release."
+                              " The October release was the first after the fiscal year ended in September, so changes "
+                              "from it partly reflect year-end spending.")
+    assert render.lead_pick(f)[3] == ("net", "assistance")
     b = render.bullets(f)
     assert b[0].startswith("**Contracts:** $7.0 billion obligated in 6 new transactions, up $2.0 billion from the "
                            "October release.")
+    # the lead's change is not repeated in the assistance bullet
+    assert b[1].startswith("**Grants, loans and other assistance:** $16.0 billion obligated in 3 new transactions. ")
+    assert "$13.0 billion" not in "\n".join(b)
+    # re-published rows are one short sentence on their product's line, not in the note
+    assert b[0].endswith(" Not counted: 2 contract rows ($5.0 billion) that USAspending published a second time under "
+                         "new IDs.")
     assert any(x.startswith("**Most new contract obligations:** the General Services Administration") for x in b)
     assert not any(x.startswith("**Most new assistance obligations:**") for x in b)   # HHS led both months
     body = render.body(f)
-    assert "re-published under new IDs" in body
+    assert body.startswith("**Top item**\n\nThe biggest change")
+    assert body.count("published a second time under new IDs") == 1
     assert not checks.footer_problems(body, how_url(methods.SLUG), REPO, claude=False)   # code-only topic
     assert duplicates.REPO_URL == methods.REPO
     assert "[NEW CO](https://www.usaspending.gov/award/CONT_AWD_BBB1_9700/)" in body
@@ -386,16 +394,32 @@ def test_send_refused(monkeypatch, tmp_path, args):
     assert e.value.code == 2
 
 
-def test_explicit_send_refused_when_stale(monkeypatch, tmp_path):
-    guard(monkeypatch, 20, [])
+def test_explicit_release_sends_a_stale_release(monkeypatch, tmp_path):
+    built = []
+    guard(monkeypatch, 20, built)
     with pytest.raises(SystemExit) as e:
         run.main(["--release", "20261106", "--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")])
-    assert e.value.code == 2
+    assert e.value.code == 99 and built == ["20261106"]   # got past the guards to the build
+
+
+def test_scheduled_run_fails_on_a_missed_month_once_posts_exist(monkeypatch, tmp_path, capsys):
+    built = []
+    guard(monkeypatch, 19, built)
+    posts.write_post(tmp_path, TOPIC, methods.SLUG, "2026-10-01", "s", "b")   # October posted; November is 19 days old
+    assert run.main(["--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")]) == run.STALE_EXIT
+    assert run.STALE_EXIT != 0 and built == []
+    assert "--release 20261106 --mode send" in capsys.readouterr().err
+    # before launch (nothing posted) a stale release is still a quiet no-op
+    assert run.main(["--mode", "send", "--root", str(tmp_path / "empty"), "--out", str(tmp_path / "out")]) == 0
+    # a stale release that is already posted is nothing to do
+    posts.write_post(tmp_path, TOPIC, methods.SLUG, "2026-11-01", "s", "b")
+    assert run.main(["--mode", "send", "--root", str(tmp_path), "--out", str(tmp_path / "out")]) == 0
+    assert built == []
 
 
 def test_year_end_note():
     from usaspending_digest import render
-    assert "first after the fiscal year ended Sept. 30" in render.year_end_note({"datestamp": "20261106", "prev_datestamp": "20261006"})
+    assert "first after the fiscal year ended in September" in render.year_end_note({"datestamp": "20261106", "prev_datestamp": "20261006"})
     assert "This is the first release after" in render.year_end_note({"datestamp": "20261006", "prev_datestamp": "20260906"})
     assert render.year_end_note({"datestamp": "20261206", "prev_datestamp": "20261106"}) == ""
 

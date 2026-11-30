@@ -319,9 +319,10 @@ def test_render_lead_floors_and_standing_facts():
     # dollar changes: new contract obligations $5.0B -> $7.0B (+$2.0B), at GSA $0 -> $4.0B (+$4.0B); new
     # assistance obligations $3.0B -> $16.0B (+$13.0B, the largest), at HHS the same. Counts never lead.
     assert render.lead(f) == ("The biggest change in USAspending's November award data: new assistance "
-                              "obligations, up $13.0 billion from the October release."
-                              " The October release was the first after the fiscal year ended in September, so changes "
-                              "from it partly reflect year-end spending.")
+                              "obligations, up $13.0 billion from the October release.")
+    # the year-end caveat is in the note at the end, not under "Top item" (2026-11-30)
+    assert ("The October release was the first after the fiscal year ended in September, so changes from it partly "
+            "reflect year-end spending.") in render.note(f)
     assert render.lead_pick(f)[3] == ("net", "assistance")
     b = render.bullets(f)
     assert b[0].startswith("**Contracts:** $7.0 billion obligated in 6 new transactions, up $2.0 billion from the "
@@ -335,11 +336,12 @@ def test_render_lead_floors_and_standing_facts():
     assert any(x.startswith("**Most new contract obligations:** the General Services Administration") for x in b)
     assert not any(x.startswith("**Most new assistance obligations:**") for x in b)   # HHS led both months
     body = render.body(f)
-    assert body.startswith("**Top item**\n\nThe biggest change")
+    assert body.startswith("## Top item\n\nThe biggest change in USAspending's November award data: new assistance "
+                           "obligations, up $13.0 billion from the October release.\n\n## Also in this release\n\n- ")
     assert body.count("published a second time under new IDs") == 1
     assert not checks.footer_problems(body, how_url(methods.SLUG), REPO, claude=False)   # code-only topic
     assert duplicates.REPO_URL == methods.REPO
-    assert "[NEW CO](https://www.usaspending.gov/award/CONT_AWD_BBB1_9700/)" in body
+    assert "[New Co](https://www.usaspending.gov/award/CONT_AWD_BBB1_9700/)" in body
     assert "[Example]" not in render.subject(f) and not any(ch.isdigit() for ch in render.subject(f).replace("2026", ""))
 
 

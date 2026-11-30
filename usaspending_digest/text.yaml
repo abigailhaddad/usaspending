@@ -32,10 +32,13 @@ text:
     USAspending's {month} award data is out. The mirror has no copy of an earlier release to measure the
     {prev_month} release's changes against, so there are no comparisons this month.
   lead_no_change: "USAspending's {month} award data is out, with no large changes from the {prev_month} release."
+  # 2026-11-30: "Top item" heads the one biggest change only; the year-end caveat moved to the note at the end, and
+  # the other changes have their own heading.
   heading_top: Top item
+  heading_rest: Also in this release
   lead: >-
     The biggest change in USAspending's {month} award data: {measure}, {direction} {diff} from the {prev_month}
-    release.{note}
+    release.
   year_end_prev: >-
     {space}The {prev_month} release was the first after the fiscal year ended in September, so changes from it
     partly reflect year-end spending.
@@ -48,6 +51,8 @@ text:
   award_line: "[{recipient}]({url}): {amount} from {agency}{sub}, {id}{what}"
   award_sub: " ({sub})"
   award_what: "; {what}"
+  # an assistance award's program when USAspending gives its Assistance Listing number but no title
+  aln_number: "Assistance Listing {number}"
 
   bullet_product: "**{title}:** {net} obligated in {n} new transactions{move}. That is net of {deob} in deobligations."
   bullet_move: ", {move}"
@@ -62,7 +67,8 @@ text:
     **Contract terminations:** {n} actions terminating a contract for convenience, default or
     cause{move}{deob}{largest}.
   terminations_deob: ", deobligating {amount} net"
-  terminations_largest: ". Largest: [{id}]({url}), {recipient}, {agency}, {amount}"
+  # vendor first, as in the award lines; the largest termination is always a deobligation (facts.py)
+  terminations_largest: ". Largest: [{recipient}]({url}), {agency}, {id}, which deobligated {amount}"
   bullet_leader: >-
     **Most new {w} obligations:** {now} ({amount}), taking over from {before}, which led in the {prev_month}
     release.
@@ -78,11 +84,13 @@ text:
     release before it, so both are at the same stage.
   note_rows: "{n} {w} rows ({amount})"
   note_gone_item: "{n} {w} transactions (net {amount})"
-  note_gone: "{space}{items} in the {prev_month} files are gone from this release's."
+  note_gone: "{space}{items} that were in the {prev_month} files are not in this release's files."
   note_same_key: >-
     {space}Also not counted: {items} repeating a transaction ID that appears more than once in this release's
     files.
-  note_same_action: "{space}Counted, though identical to another new row on award, modification, date and amount: {items}."
+  note_same_action: >-
+    {space}The totals above include {items} that match another new row on award, modification, action date and
+    amount.
   note_extra_item: "FY{fy} {product}"
   note_files_word: [file, files]
   note_where_extra: >-

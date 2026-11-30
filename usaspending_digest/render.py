@@ -3,6 +3,7 @@ differences between two facts (this release minus the previous one) and the shar
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 from topic_mail import footer, how_url
 
@@ -14,6 +15,61 @@ LEAD_MIN_DOLLARS = 1e9       # the lead's change must move at least $1 billion
 PRODUCT_WORDS = TEXT["product_word"]
 PRODUCT_TITLE = TEXT["product_title"]
 AND = TEXT["and"]
+
+
+# Words kept in capitals when an ALL-CAPS name or description is put in title case (2026-11-30): legal forms,
+# common acronyms and contractor names that are acronyms. A word with no vowel, a digit or a "." stays as written.
+KEEP_UPPER = frozenset("""LLC LLP LP PC PLLC PA NA USA US IT AI JV DBA II III IV VI VII VIII IX XI HHS VA DOD DOE NASA
+NIH FDA CDC EPA DHS ICE GSA SBA UN NATO AECOM SAIC CACI BAE KBR ICF MITRE RTX GE IBM CDW SAP HP BAH SOS AIDS HIV
+STEM TV ID MRO OEM IDIQ ADP UPS DLA NAVSEA FY RN MD MRI CT PPE COVID HVAC""".split())
+SMALL = frozenset({"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"})
+
+
+def _word(w: str, first: bool) -> str:
+    m = re.fullmatch(r"([(\"]*)(.*?)([),;:\"]*)", w)
+    lead, core, tail = m.groups()
+    if not core:
+        return w
+    if (core in KEEP_UPPER or core.rstrip(".") in KEEP_UPPER or "." in core.rstrip(".") or any(ch.isdigit() for ch in core)
+            or not set(core) & set("AEIOUY")):
+        out = core
+    elif not first and core.lower() in SMALL:
+        out = core.lower()
+    elif "-" in core:
+        parts = core.split("-")
+        acro = any(x and not set(x) & set("AEIOUY") for x in parts)   # "SGL-HCI": a pair of acronyms
+        out = "-".join(x if acro and len(x) <= 3 else _word(x, True) for x in parts)
+    elif "/" in core:
+        out = "/".join(_word(x, True) for x in core.split("/"))
+    elif "'" in core:
+        a, b = core.split("'", 1)
+        out = _word(a, first) + "'" + (b.lower() if len(b) <= 1 else _word(b, True))
+    elif core.startswith("MC") and len(core) > 3:
+        out = "Mc" + core[2:].capitalize()
+    else:
+        out = core.capitalize()
+    return lead + out + tail
+
+
+def title_case(s: str | None) -> str:
+    """An ALL-CAPS recipient name or product/program description in title case ("IT CONCEPTS, INC." -> "IT Concepts,
+    Inc.", "MCKESSON CORPORATION" -> "McKesson Corporation"); text that already has lower case is left alone.
+    2026-11-30: USAspending's names and descriptions came through in capitals."""
+    s = " ".join(str(s or "").split())
+    if not s or s != s.upper():
+        return s
+    return " ".join(_word(w, i == 0) for i, w in enumerate(s.split(" ")))
+
+
+def what_label(what: str | None) -> str:
+    """A top award's product (contracts: the PSC description) or program (assistance: "93.568 LOW-INCOME HOME ENERGY
+    ASSISTANCE", the Assistance Listing number and title), in title case and without the bare listing number: the
+    program's title, or "Assistance Listing 93.568" when there is no title."""
+    w = " ".join(str(what or "").split())
+    m = re.fullmatch(r"(\d{2}\.\d{3})\s*(.*)", w)
+    if m:
+        return title_case(m.group(2)) if m.group(2) else t("aln_number", number=m.group(1))
+    return title_case(w)
 
 
 def money(x: float) -> str:
@@ -109,8 +165,7 @@ def lead(f: dict) -> str:
         return t("lead_no_change", month=m, prev_month=pm)
     ph, a, b, _ = pick
     return t("lead", month=releases.month_name(f["datestamp"]), measure=ph,
-             direction=TEXT["up"] if a > b else TEXT["down"], diff=money(abs(a - b)), prev_month=pm,
-             note=year_end_note(f))
+             direction=TEXT["up"] if a > b else TEXT["down"], diff=money(abs(a - b)), prev_month=pm)
 
 
 def year_end_note(f: dict) -> str:
@@ -132,8 +187,8 @@ def _move(a: float, b: float, pm: str, kind: str = "dollars") -> str:
 
 def _award_line(x: dict) -> str:
     sub = t("award_sub", sub=x["sub_agency"]) if x.get("sub_agency") and x["sub_agency"] != x["agency"] else ""
-    what = t("award_what", what=x["what"]) if x.get("what") else ""
-    return t("award_line", recipient=x["recipient"], url=x["url"], amount=money(x["amount"]), agency=the(x["agency"]),
+    what = t("award_what", what=what_label(x["what"])) if x.get("what") else ""
+    return t("award_line", recipient=title_case(x["recipient"]), url=x["url"], amount=money(x["amount"]), agency=the(x["agency"]),
              sub=sub, id=x["id"], what=what)
 
 
@@ -180,7 +235,7 @@ def bullets(f: dict) -> list[str]:
         move = t("bullet_move", move=_move(tm["n"], p["contracts"]["terminations"]["n"], pm, "count")) if comp else ""
         deob = t("terminations_deob", amount=money(tm["net"])) if tm["net"] < 0 else ""
         big = tm.get("largest")
-        largest = (t("terminations_largest", id=big["id"], url=big["url"], recipient=big["recipient"],
+        largest = (t("terminations_largest", id=big["id"], url=big["url"], recipient=title_case(big["recipient"]),
                      agency=the(big["agency"]), amount=money(big["amount"])) if big else "")
         out.append(t("bullet_terminations", n=n(tm["n"]), move=move, deob=deob, largest=largest))
     if comp:
@@ -208,7 +263,7 @@ def note(f: dict) -> str:
     out = t("note_new", date=date_label(releases.ds_date(ds).isoformat()), fys=fys,
             prev_date=date_label(releases.ds_date(pds).isoformat()), months=span)
     if f["comparable"]:
-        out += t("note_comparison", prev_month=releases.month_name(pds))
+        out += t("note_comparison", prev_month=releases.month_name(pds)) + year_end_note(f)
     out += duplicate_note(f)
     gone =[(prod, f["cur"][prod]["removed"]) for prod in ("contracts", "assistance")]
     gone = [(prod, g) for prod, g in gone if g["n"] >= 1000 or abs(g["net"]) >= 1e9]
@@ -256,6 +311,11 @@ def files_line(f: dict) -> str:
 
 
 def body(f: dict) -> str:
-    out = [f"**{t('heading_top')}**", "", lead(f), ""] + [f"- {b}" for b in bullets(f)] + [""]
+    """2026-11-30: "## Top item" heads the one biggest change (lead_pick) and nothing else; the other changes go under
+    their own heading. With no top item (nothing comparable, or nothing moved $1 billion) the opening line stands
+    alone, with no heading over it or the list."""
+    top = lead_pick(f) is not None
+    out = ([f"## {t('heading_top')}", "", lead(f), "", f"## {t('heading_rest')}", ""] if top else [lead(f), ""])
+    out += [f"- {b}" for b in bullets(f)] + [""]
     out += [f"*{note(f)}*", "", files_line(f), "", footer(how_url(SLUG), REPO, claude=False)]
     return "\n".join(out) + "\n"

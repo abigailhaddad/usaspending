@@ -8,7 +8,10 @@
 # issue); send it from a checkout with `--release <datestamp> --mode send`. A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a
 # Buttondown draft.
 #
-# Manual runs never send: dry-run writes out/ (uploaded as a run artifact); draft saves a draft; example saves a
+# The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the daily run on time with a dispatch,
+# scheduled: true, which acts exactly as the scheduled run.
+#
+# Other manual runs never send: dry-run writes out/ (uploaded as a run artifact); draft saves a draft; example saves a
 # draft labelled [Example] (edition <month>-example) and emails a test copy to the PREVIEW_TO secret only.
 #
 # Every run that builds a release also writes reports/duplicates/<datestamp>.md and .csv (rows identical to another
@@ -34,6 +37,10 @@ on:
         default: dry-run
       example:
         description: "Example: labelled draft plus a test copy to the PREVIEW_TO secret only (overrides mode)"
+        type: boolean
+        default: false
+      scheduled:
+        description: "Act as the scheduled run (used by the newsletter-cron Worker)"
         type: boolean
         default: false
 
@@ -65,7 +72,7 @@ jobs:
       - name: Build the email
         # topic-mail's send-mode action turns the event and inputs into --mode/--example/--preview-to (schedule: send
         # with SEND_ENABLED "true", else draft; example: draft plus a test copy; dispatch: the mode input).
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@7c65d3f1c9b25b140b2490a945640b1497d803ae
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@403906cd2f21644cdf8ec2ed8371ce395027fd9c
         env:
           RELEASE: ${{ inputs.release }}
         with:
@@ -73,6 +80,7 @@ jobs:
           example: ${{ inputs.example }}
           mode: ${{ inputs.mode }}
           send-enabled: ${{ vars.SEND_ENABLED }}
+          scheduled: ${{ inputs.scheduled }}
           preview-to: ${{ secrets.PREVIEW_TO }}
       - name: Keep the email and log
         if: always()
@@ -118,11 +126,12 @@ jobs:
   notify:
     needs: digest
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@7c65d3f1c9b25b140b2490a945640b1497d803ae
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@403906cd2f21644cdf8ec2ed8371ce395027fd9c
     permissions:
       issues: write
     with:
       result: ${{ needs.digest.result }}
+      scheduled: ${{ inputs.scheduled == true }}
       title: USAspending awards email run failed
       example: ${{ inputs.example == true }}
       mode: ${{ inputs.mode || '' }}

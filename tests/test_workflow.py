@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WF_PATH = ROOT / ".github" / "workflows" / "usaspending_digest.yml"
 WF = yaml.safe_load(WF_PATH.read_text())
 NOTIFY = WF["jobs"]["notify"]
-PIN = "7c65d3f1c9b25b140b2490a945640b1497d803ae"
+PIN = "403906cd2f21644cdf8ec2ed8371ce395027fd9c"
 
 
 def test_topic_mail_is_pinned_to_one_commit_everywhere():
@@ -26,7 +26,7 @@ def test_email_step_uses_send_mode_with_the_default_rules():
     assert (w["example"], w["mode"], w["send-enabled"], w["preview-to"]) == (
         "${{ inputs.example }}", "${{ inputs.mode }}", "${{ vars.SEND_ENABLED }}", "${{ secrets.PREVIEW_TO }}")
     assert step["env"]["RELEASE"] == "${{ inputs.release }}"
-    assert set(w) == {"run", "example", "mode", "send-enabled", "preview-to"}   # every other option at its default
+    assert set(w) == {"run", "example", "mode", "send-enabled", "scheduled", "preview-to"}   # every other option at its default
 
 
 def test_notify_job_calls_topic_mail_after_the_main_job():
@@ -36,4 +36,18 @@ def test_notify_job_calls_topic_mail_after_the_main_job():
     assert WF["permissions"]["contents"] == "write"          # the workflow's own permissions are unchanged
     assert NOTIFY["with"] == {"result": "${{ needs.digest.result }}", "title": "USAspending awards email run failed",
                               "example": "${{ inputs.example == true }}", "mode": "${{ inputs.mode || '' }}",
-                              "show_event": True}
+                              "show_event": True, "scheduled": "${{ inputs.scheduled == true }}"}
+
+
+def test_a_scheduled_dispatch_acts_as_the_scheduled_run():
+    # The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the daily email and the refresh with
+    # dispatches because GitHub's schedule fired hours late or not at all. The email's dispatch has scheduled: true:
+    # send-mode gives it the scheduled run's arguments and notify treats it as a real run. The refresh's dispatch
+    # with its defaults is already the scheduled run (nothing in refresh.yml tests the event).
+    assert WF[True]["workflow_dispatch"]["inputs"]["scheduled"] == {
+        "description": "Act as the scheduled run (used by the newsletter-cron Worker)", "type": "boolean", "default": False}
+    step = next(s for s in WF["jobs"]["digest"]["steps"] if s.get("name") == "Build the email")
+    assert step["with"]["scheduled"] == "${{ inputs.scheduled }}"
+    assert "event_name" not in WF_PATH.read_text()
+    refresh = (ROOT / ".github" / "workflows" / "refresh.yml").read_text()
+    assert "event_name" not in refresh and "github.event.schedule" not in refresh

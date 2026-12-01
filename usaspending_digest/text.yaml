@@ -92,7 +92,8 @@ text:
   bullet_republished: " Not counted: {n} {w} rows ({amount}) that USAspending published a second time under new IDs."
   bullet_new_awards: "**New {w} awards:** {n}{move}, obligating {amount} so far.{top}"
   bullet_new_awards_move: " ({move})"
-  bullet_biggest: " The biggest:"
+  bullet_biggest: " The biggest:"               # every new award is listed
+  bullet_biggest_cut: " The {k} biggest ({rest} more not listed):"   # facts.TOP_AWARDS cut the list
   agency_change: "{w} obligations at {agency}, {direction} {diff}{to}"
   agency_change_to: " to {now}"
   bullet_agency_changes: "**Biggest agency changes:** {parts}."

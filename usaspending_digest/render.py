@@ -253,7 +253,10 @@ def bullets(f: dict) -> list[str]:
         x = c[prod]["new_awards"]
         move = t("bullet_new_awards_move", move=_move(x["n"], p[prod]["new_awards"]["n"], pm, "count")) if comp else ""
         top = c[prod].get("top_awards") or []
-        top = (t("bullet_biggest") + "\n" + "\n".join(f"    - {_award_line(a)}" for a in top)) if top else ""
+        # facts.TOP_AWARDS cuts the list: say how many and how many more (Abigail, 2026-12-01: no silent cuts)
+        head = (t("bullet_biggest_cut", k=n(len(top)), rest=n(x["n"] - len(top))) if x["n"] > len(top)
+                else t("bullet_biggest"))
+        top = (head + "\n" + "\n".join(f"    - {_award_line(a)}" for a in top)) if top else ""
         out.append(t("bullet_new_awards", w=PRODUCT_WORDS[prod], n=n(x["n"]), move=move, amount=money(x["amount"]),
                      top=top))
     if comp:

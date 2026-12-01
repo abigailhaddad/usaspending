@@ -449,3 +449,31 @@ METHODS_RULES = [ROOT / f for f in ("usaspending_digest/facts.py", "usaspending_
 def test_methods_page_hard_codes_nothing_that_drifts():
     rules = checks.rule_strings(METHODS_RULES) | set(TEXT["dup_labels"].values())   # the report's labels are in text.yaml
     assert not checks.methods_problems(ROOT / "methods" / "usaspending.md", forbidden=rules)
+
+
+def test_capped_award_list_says_how_many_more():
+    """facts.TOP_AWARDS cuts the biggest-awards list: the email gives the number shown and the number left out, and
+    says nothing extra when every new award is listed (Abigail, 2026-12-01)."""
+    import re
+    f = sample_facts()
+    for prod in ("contracts", "assistance"):
+        x = f["cur"][prod]
+        k = len(x.get("top_awards") or [])
+        if not k:
+            continue
+        x["new_awards"]["n"] = k
+        line = next(b for b in render.bullets(f) if b.startswith(f"**New {render.PRODUCT_WORDS[prod]} awards:**"))
+        assert " The biggest:\n" in line and "more not listed" not in line
+        x["new_awards"]["n"] = 1234 + k
+        line = next(b for b in render.bullets(f) if b.startswith(f"**New {render.PRODUCT_WORDS[prod]} awards:**"))
+        assert f" The {k} biggest (1,234 more not listed):\n" in line
+        assert line.count("\n    - ") == k
+    # every capped list in the rendered body carries its note
+    body = render.body(f)
+    for m in re.finditer(r"\*\*New \w+ awards:\*\* ([\d,]+)[^\n]*?The (?:(\d+) biggest \(([\d,]+) more not listed\)|biggest):", body):
+        total = int(m.group(1).replace(",", ""))
+        listed = int(m.group(2)) if m.group(2) else None
+        if listed is None:
+            assert total <= facts.TOP_AWARDS
+        else:
+            assert listed + int(m.group(3).replace(",", "")) == total

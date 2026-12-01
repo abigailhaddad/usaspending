@@ -60,5 +60,6 @@ def test_card_claims_match_reference_tables():
 
 
 def test_card_states_refresh_window():
-    assert "current and prior fiscal year" in CARD
+    assert "the current fiscal year and the two prior" in CARD
+    assert "rotate by month" in CARD
     assert "Latest snapshot only" not in CARD

@@ -28,7 +28,7 @@ on:
         required: false
         default: ""
       fiscal_years:
-        description: "FYs to process (blank = current + prior FY; 'all' = full re-ingest)"
+        description: "FYs to process (blank = current + 2 prior FYs + 2 older FYs rotating by month; 'all' = full re-ingest)"
         required: false
         default: ""
       stalled_hops:
@@ -140,25 +140,34 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Recompact current + prior FY (what a monthly update normally touches),
-          # NOT all ~20 — recompacting everything wastes time and risks HF throttling.
-          # PLUS one rotating older year per ISO week, so historical restatements get
-          # caught too — the whole back-catalog gets re-audited over ~a quarter.
+          # Recompact the years the backfill's default window re-ingests (current +
+          # 2 prior FYs + the month's 2 rotating older FYs; backfill.py
+          # _default_fiscal_years is the one definition), NOT all ~21.
+          # PLUS one rotating older year per ISO week. That week's year only
+          # re-checks serve against raw: it pulls nothing new from the source,
+          # since the raw layer for a year changes only when the backfill window
+          # (above) includes it. Before 2026-12-01 this step said the weekly year
+          # caught "historical restatements"; it didn't, and FY2007-FY2024 sat at
+          # the Jun/Jul 2026 cycles.
+          # A manual run with an explicit fiscal_years input recompacts those too.
           Y=$(date -u +%Y); M=$(date -u +%m); FY=$Y; [ "$M" -ge 10 ] && FY=$((Y + 1))
           PREV=$((FY - 1)); FIRST=2008
-          YEARS="$PREV,$FY"
+          YEARS=$(python -m usaspending_archive.backfill --print-window)
+          INPUT_FYS="${{ github.event.inputs.fiscal_years }}"
+          if [ -n "$INPUT_FYS" ] && [ "$INPUT_FYS" != "all" ]; then YEARS="$YEARS,$INPUT_FYS"; fi
           SPAN=$((PREV - FIRST))
           if [ "$SPAN" -gt 0 ]; then
             WEEK=$((10#$(date -u +%V)))      # ISO week, strip leading zero
             ROT=$((FIRST + WEEK % SPAN))     # cycles 2008..PREV-1
             YEARS="$ROT,$YEARS"
           fi
+          YEARS=$(echo "$YEARS" | tr ',' '\n' | sed '/^$/d' | sort -u | paste -sd, -)
           PROCESSED="${{ steps.run.outputs.processed }}"
           if [ "${PROCESSED:-0}" -eq 0 ] && [ "$(date -u +%u)" != "1" ]; then
             echo "Nothing ingested this run and today is not the weekly insurance slot — skipping serve rebuild."
             exit 0
           fi
-          echo "Backfill drained (processed ${PROCESSED:-0} file(s)) — rebuilding serve for years $YEARS (current+prior + rotating audit)."
+          echo "Backfill drained (processed ${PROCESSED:-0} file(s)) — rebuilding serve for years $YEARS (refresh window + weekly audit year)."
           gh workflow run rebuild.yml --ref "${{ github.ref_name }}" -f product=both -f years="$YEARS"
 
       - name: Summary

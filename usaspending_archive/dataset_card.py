@@ -187,9 +187,10 @@ file count. Use the `serve/` layer above for remote queries instead.
 - **Coverage:** {FY_RANGE}, prime awards only. Subawards and account File A/B/C are not
   in the source archive (they come from USAspending's Custom Bulk Download API).
 - **Updates:** a daily job checks the source archive, which re-publishes about monthly.
-  It re-processes changed (agency, FY) slices, tracked by file ETag, but only for the
-  current and prior fiscal year. Older fiscal years are re-ingested only by a manual
-  full run, so they can come from an earlier monthly cycle than the recent years.
+  When a new cycle appears it re-processes the current fiscal year and the two prior
+  ones, plus two older fiscal years that rotate by month, so each older year is
+  re-ingested about every nine months. Older years can therefore come from an earlier
+  monthly cycle than the recent years; the source does still revise them.
   One copy of each slice is kept; there is no version history.
 - **Not** the full USAspending Postgres database dump.
 """

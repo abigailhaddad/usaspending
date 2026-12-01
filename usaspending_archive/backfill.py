@@ -34,12 +34,39 @@ MANIFEST = ROOT / "metadata" / "manifest.json"
 HF_REPO = os.environ.get("HF_REPO", "abigailhaddad/usaspending-bulk-awards")
 
 
-def _default_fiscal_years() -> set[str]:
-    """Current + prior federal fiscal year (Oct-Sep). Mirrors rebuild.yml's FY math:
-    a monthly source refresh only meaningfully restates these two years."""
-    now = datetime.datetime.now(datetime.timezone.utc)
+# The archive's first fiscal year (the bucket lists FY2007 onward).
+FIRST_ARCHIVE_FY = 2007
+# Every cycle re-ingests the current FY and this many prior FYs ...
+RECENT_PRIOR_FYS = 2
+# ... plus this many older FYs, rotating by calendar month (the source publishes
+# about monthly), so the whole back-catalog is re-ingested every ~9 months.
+ROTATING_OLDER_FYS = 2
+
+
+def _default_fiscal_years(now: datetime.datetime | None = None) -> set[str]:
+    """The normal refresh window: current FY + RECENT_PRIOR_FYS prior FYs, plus
+    ROTATING_OLDER_FYS older FYs chosen by calendar month.
+
+    2026-12-01: this was current + prior FY only. Measured against the 20261106
+    cycle, that left FY2025 Assistance two cycles behind (manifest 20260906) and
+    FY2024 four behind (20260706), and those slices really had changed, not just
+    been repackaged: FY2024 agency 086 contracts had 29 transaction keys replaced
+    and $1.85M more obligations; FY2025 agency 020 assistance had 2 fewer rows and
+    $259K less. Older years change too (FY2023 agency 020 assistance +$8.7M; rows
+    last modified Oct 2026 in FY2019/2021/2022 samples), so a recent-only window
+    lets every year past it freeze at whatever cycle last touched it. ETags can't
+    narrow this: the source re-zips every file each cycle, so every ETag changes
+    (even a 1,025-byte zero-row file) whether or not the rows did.
+    """
+    now = now or datetime.datetime.now(datetime.timezone.utc)
     fy = now.year + 1 if now.month >= 10 else now.year
-    return {str(fy), str(fy - 1)}
+    window = {fy - k for k in range(RECENT_PRIOR_FYS + 1)}
+    older = list(range(FIRST_ARCHIVE_FY, fy - RECENT_PRIOR_FYS))
+    if older and ROTATING_OLDER_FYS > 0:
+        slots = -(-len(older) // ROTATING_OLDER_FYS)  # ceil
+        slot = (now.year * 12 + now.month - 1) % slots
+        window.update(older[slot * ROTATING_OLDER_FYS:(slot + 1) * ROTATING_OLDER_FYS])
+    return {str(y) for y in window}
 
 
 def main() -> int:
@@ -49,18 +76,25 @@ def main() -> int:
     ap.add_argument("--product", choices=["Contracts", "Assistance"], default=None)
     ap.add_argument("--fiscal-years", default=None,
                     help="Comma-separated FYs to limit to, e.g. '2025,2026'. "
-                         "Blank = current + prior fiscal year (the normal refresh "
-                         "window). Pass 'all' for a full-catalog re-ingest, e.g. when "
-                         "the source restates ETags across every year.")
+                         "Blank = the normal refresh window (current + 2 prior FYs, "
+                         "plus 2 older FYs rotating by month; see _default_fiscal_years). "
+                         "Pass 'all' for a full-catalog re-ingest.")
+    ap.add_argument("--print-window", action="store_true",
+                    help="Print the default refresh window (comma-separated FYs) and "
+                         "exit; refresh.yml uses it to pick the serve years to rebuild.")
     ap.add_argument("--stalled-hops", type=int, default=0,
                     help="Consecutive earlier hops of this chain that were IP-blocked "
                          "before ingesting anything (refresh.yml carries it; 0 by hand).")
     ap.add_argument("--max-stalled-hops", type=int, default=MAX_STALLED_HOPS)
     args = ap.parse_args()
 
-    # Blank -> current + prior FY (what a monthly source refresh actually restates);
-    # 'all' -> no filter. Bounding here stops a source-wide ETag shuffle from
-    # dragging the whole back-catalog through a re-ingest.
+    if args.print_window:
+        print(",".join(sorted(_default_fiscal_years())))
+        return 0
+
+    # Blank -> the default window; 'all' -> no filter. Bounding here keeps one
+    # cycle's re-ingest to ~5 of the ~21 fiscal years (every ETag changes each
+    # cycle, so without a bound every run would re-ingest the whole catalog).
     if args.fiscal_years and args.fiscal_years.strip().lower() == "all":
         fy_filter = None
     elif args.fiscal_years:

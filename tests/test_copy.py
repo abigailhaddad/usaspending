@@ -15,7 +15,8 @@ def test_no_text_typed_into_code():
 
 
 def test_every_text_key_is_used():
-    assert not checks.unused_text_keys(TEXT, CODE)
+    # subject_agency_short is looked up by agency name (render.subject), not by key
+    assert not checks.unused_text_keys(TEXT, CODE, skip=["subject_agency_short"])
 
 
 def test_topic_and_repo_only_in_yaml():

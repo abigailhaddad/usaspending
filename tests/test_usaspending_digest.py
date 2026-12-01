@@ -342,7 +342,7 @@ def test_render_lead_floors_and_standing_facts():
     assert not checks.footer_problems(body, how_url(methods.SLUG), REPO, claude=False)   # code-only topic
     assert duplicates.REPO_URL == methods.REPO
     assert "[New Co](https://www.usaspending.gov/award/CONT_AWD_BBB1_9700/)" in body
-    assert "[Example]" not in render.subject(f) and not any(ch.isdigit() for ch in render.subject(f).replace("2026", ""))
+    assert render.subject(f) == "USAspending awards: new assistance obligations up $13.0 billion"
 
 
 def test_money():

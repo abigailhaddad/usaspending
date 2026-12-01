@@ -9,7 +9,7 @@ from topic_mail import footer, how_url
 
 from . import releases
 from .methods import SLUG
-from .text import REPO, TEXT, count, t
+from .text import REPO, TEXT, TOPIC, count, t
 
 LEAD_MIN_DOLLARS = 1e9       # the lead's change must move at least $1 billion
 PRODUCT_WORDS = TEXT["product_word"]
@@ -105,8 +105,48 @@ def ym_label(ym: str) -> str:
     return dt.date(int(ym[:4]), int(ym[5:7]), 1).strftime("%B %Y")
 
 
+SUBJECT_MAX_CHARS = 70   # as federal-ja-documents' subjects
+# Words a shortened subject should not end on (federal-ja-documents render._DANGLING).
+_DANGLING = frozenset({"a", "an", "and", "or", "of", "the", "for", "on", "in", "to", "at", "by", "with", "under",
+                       "after", "from", "as", "its", "their", "while", "amid", "up", "down"})
+
+
+def shorten(s: str, n: int) -> str:
+    """s cut at a word boundary to at most n characters, ending in an ellipsis, without a dangling small word or
+    punctuation at the cut (federal-ja-documents render._shorten)."""
+    if len(s) <= n:
+        return s
+    words = s[: n - 1].rsplit(" ", 1)[0].split(" ")
+    while len(words) > 1 and (words[-1].lower().strip(",;:-") in _DANGLING or not words[-1].strip(",;:-")):
+        words.pop()
+    return " ".join(words).rstrip(",;:-–— ") + "…"
+
+
 def subject(f: dict) -> str:
-    return t("subject", month=releases.month_label(f["datestamp"]))
+    """'<topic>: HHS assistance obligations up $264.8 billion' (2026-11-30): the topic name and the top item (the
+    lead's change, lead_pick) in a few words, with the lead's one number; no date or month. The first that fits in
+    SUBJECT_MAX_CHARS of: the agency's full name, its short name (text.yaml subject_agency_short), the short name
+    without "obligations"; else that last one with the agency name cut at a word, so the number stays. With no
+    lead: the topic name and subject_no_lead."""
+    pick = lead_pick(f)
+    if pick is None:
+        return t("subject_no_lead", topic=TOPIC)
+    _, a, b, which = pick
+    w = PRODUCT_WORDS[which[1]]
+    words = {"topic": TOPIC, "direction": TEXT["up"] if a > b else TEXT["down"], "diff": money(abs(a - b))}
+    if which[0] == "net":
+        return shorten(t("subject", what=t("subject_net", w=w), **words), SUBJECT_MAX_CHARS)
+    if which[0] == "deob":
+        return shorten(t("subject", what=t("subject_deob", w=w), **words), SUBJECT_MAX_CHARS)
+    name = f["agency_names"].get(which[2], which[2])
+    short = TEXT["subject_agency_short"].get(name, name)
+    for what in (t("subject_agency", agency=name, w=w), t("subject_agency", agency=short, w=w),
+                 t("subject_agency_compact", agency=short, w=w)):
+        s = t("subject", what=what, **words)
+        if len(s) <= SUBJECT_MAX_CHARS:
+            return s
+    room = SUBJECT_MAX_CHARS - (len(s) - len(short))   # characters left for the agency name
+    return t("subject", what=t("subject_agency_compact", agency=shorten(short, max(room, 2)), w=w), **words)
 
 
 def _measures(f: dict) -> list[tuple[str, float, float, tuple]]:

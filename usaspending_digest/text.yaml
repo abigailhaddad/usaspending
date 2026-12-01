@@ -13,7 +13,40 @@ repo_url: https://github.com/abigailhaddad/usaspending
 
 text:
   # ── the email ──
-  subject: "USAspending's {month} award data is out"
+  # 2026-11-30: no date or month in the subject (the owner: no "week of November 23–29, 2026" in any subject; the
+  # email's date and the hub show it). The subject is the topic name and a short version of the top item (the lead's
+  # change), written by code from the same numbers (render.subject); at most render.SUBJECT_MAX_CHARS characters.
+  subject: "{topic}: {what} {direction} {diff}"
+  subject_net: "new {w} obligations"
+  subject_deob: "{w} deobligations"
+  subject_agency: "{agency} {w} obligations"
+  subject_agency_compact: "{agency} {w}"   # when subject_agency does not fit even with the short name
+  # no lead (nothing comparable, or no change of $1 billion or more)
+  subject_no_lead: "{topic}: new award data is out"
+  # short agency names for the subject only, used when the full name does not fit; an agency not listed here keeps
+  # its full name, and a subject that is still too long has its agency name cut at a word (the number is kept)
+  subject_agency_short:
+    Department of Health and Human Services: HHS
+    Department of Defense: Defense
+    Department of Veterans Affairs: VA
+    Department of Homeland Security: Homeland Security
+    Department of Transportation: Transportation
+    Department of Agriculture: Agriculture
+    Department of Education: Education
+    Department of Energy: Energy
+    Department of Housing and Urban Development: HUD
+    Department of the Interior: Interior
+    Department of Justice: Justice
+    Department of Labor: Labor
+    Department of State: State
+    Department of the Treasury: Treasury
+    Department of Commerce: Commerce
+    General Services Administration: GSA
+    National Aeronautics and Space Administration: NASA
+    Social Security Administration: Social Security
+    Small Business Administration: SBA
+    Environmental Protection Agency: EPA
+    Agency for International Development: USAID
   example_prefix: "[Example] "
   product_word: {contracts: contract, assistance: assistance}
   product_title: {contracts: Contracts, assistance: "Grants, loans and other assistance"}

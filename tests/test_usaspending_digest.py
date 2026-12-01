@@ -289,7 +289,7 @@ def test_report_files_and_alarm(tmp_path):
     f["duplicates_report"] = {"url": duplicates.report_url("20261106"), "alarm": True, "by_product": d["by_product"]}
     note = render.note(f)
     rows, gross = duplicates.alarm(d["by_product"])
-    assert (f"In all, this release's files have {rows} rows ($5.01 billion in absolute amounts) identical to another "
+    assert (f"In all, this release's files have {rows} rows ($5 billion in absolute amounts) identical to another "
             "row, as counted in the [duplicates report](https://github.com/abigailhaddad/usaspending/blob/main/"
             "reports/duplicates/20261106.md).") in note
     assert (tmp_path / "out/duplicates_alarm.md").read_text().startswith(
@@ -331,7 +331,7 @@ def test_render_lead_floors_and_standing_facts():
     assert b[1].startswith("**Grants, loans and other assistance:** $16 billion obligated in 3 new transactions. ")
     assert "$13 billion" not in "\n".join(b)
     # re-published rows are one short sentence on their product's line, not in the note
-    assert b[0].endswith(" Not counted: 2 contract rows ($5.01 billion) that USAspending published a second time under "
+    assert b[0].endswith(" Not counted: 2 contract rows ($5 billion) that USAspending published a second time under "
                          "new IDs.")
     assert any(x.startswith("**Most new contract obligations:** the General Services Administration") for x in b)
     assert not any(x.startswith("**Most new assistance obligations:**") for x in b)   # HHS led both months
@@ -346,17 +346,18 @@ def test_render_lead_floors_and_standing_facts():
 
 
 def test_money():
-    # 2026-11-30 rule: under $10M one decimal, $10M to under $1B whole millions, $1B+ billions to two decimals,
+    # 2026-11-30 rule: under $10M one decimal, $10M to under $1B whole millions, $1B+ billions to one decimal
+    # (2026-12-01),
     # trailing zeros dropped, half-up; under $1M the exact dollars
-    assert render.money(12_345_678_901) == "$12.35 billion" and render.money(-845_200_000) == "$845 million"
+    assert render.money(12_345_678_901) == "$12.3 billion" and render.money(-845_200_000) == "$845 million"
     cases = {4747: "$4,747", 4.7e6: "$4.7 million", 5e6: "$5 million", 9.94e6: "$9.9 million",
              9.95e6: "$10 million", 10e6: "$10 million", 10.4e6: "$10 million", 10.5e6: "$11 million",
              135.6e6: "$136 million", 999.4e6: "$999 million", 999.5e6: "$1 billion", 999.6e6: "$1 billion",
-             1e9: "$1 billion", 1.005e9: "$1.01 billion", 1_533_124_563: "$1.53 billion", 2.2e9: "$2.2 billion",
-             40e9: "$40 billion", 264_834_000_000: "$264.83 billion"}
+             1e9: "$1 billion", 1.005e9: "$1 billion", 1.05e9: "$1.1 billion", 1_533_124_563: "$1.5 billion",
+             1.2e9: "$1.2 billion", 2.2e9: "$2.2 billion", 40e9: "$40 billion", 63.55e9: "$63.6 billion", 264_834_000_000: "$264.8 billion"}
     assert {x: render.money(x) for x in cases} == cases
     assert render.signed(-5.6e6) == "-$5.6 million" and render.signed(-135.6e6) == "-$136 million"
-    assert render.money(-1.005e9) == "$1.01 billion"          # sign is the sentence's; magnitude rounds the same
+    assert render.money(-1.05e9) == "$1.1 billion"           # sign is the sentence's; magnitude rounds the same
     assert render.money(12_345) == "$12,345"
 
 

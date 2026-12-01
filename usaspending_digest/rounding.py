@@ -1,8 +1,8 @@
 """Dollar amounts in the email (2026-11-30 rule for every Federal Data Stories newsletter): under $10 million one
 decimal ($4.7 million, $5 million), $10 million to under $1 billion whole millions ($136 million from $135.6M),
-$1 billion and up billions with at most two decimals, trailing zeros dropped ($2.2 billion, $1.53 billion,
-$40 billion). Half-up on the decimal value, so $9.95M -> $10 million, $999.5M -> $1 billion, $1.005B ->
-$1.01 billion (float round() would give 1.0). Amounts under $1 million keep render.money's own format."""
+$1 billion and up billions with one decimal, ".0" dropped ($2.2 billion, $1.5 billion from $1.53B, $40 billion;
+2026-12-01). Half-up on the decimal value, so $9.95M -> $10 million, $999.5M -> $1 billion, $1.05B ->
+$1.1 billion (float round() would give 1.0). Amounts under $1 million keep render.money's own format."""
 from decimal import ROUND_HALF_UP, Decimal
 
 
@@ -25,4 +25,4 @@ def round_money_parts(x: float) -> tuple[str, str, str]:
     m0 = _q(a / Decimal(10**6), 0)
     if m0 < 1000:
         return sign, _s(m0), "M"
-    return sign, _s(_q(a / Decimal(10**9), 2)), "B"
+    return sign, _s(_q(a / Decimal(10**9), 1)), "B"

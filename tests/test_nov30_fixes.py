@@ -16,7 +16,7 @@ def test_largest_termination_is_vendor_first_and_says_it_deobligated():
     f["cur"]["contracts"]["terminations"]["largest"] = TERMINATION
     line = next(b for b in render.bullets(f) if b.startswith("**Contract terminations:**"))
     assert line.endswith(f"Largest: [IT Concepts, Inc.]({TERMINATION['url']}), the Social Security Administration, "
-                         "28321322FA0010338, which deobligated $20.9 million.")
+                         "28321322FA0010338, which deobligated $21 million.")
     assert "Largest: [28321322FA0010338]" not in line
 
 
@@ -26,7 +26,7 @@ def test_note_sentences_are_plain():
     f["cur"]["contracts"].setdefault("duplicates", {})["same_action"] = {"n_counted": 39, "net_counted": 4747.0}
     f["cur"]["assistance"].setdefault("duplicates", {})["same_action"] = {"n_counted": 1390, "net_counted": -5.6e6}
     note = render.note(f)
-    assert ("4,422 assistance transactions (net $476.7 million) that were in the October files are not in this "
+    assert ("4,422 assistance transactions (net $477 million) that were in the October files are not in this "
             "release's files.") in note
     assert ("The totals above include 39 contract rows ($4,747) and 1,390 assistance rows (-$5.6 million) that match "
             "another new row on award, modification, action date and amount.") in note
@@ -38,7 +38,7 @@ def test_top_item_heads_only_the_biggest_change():
     body = render.body(f)
     top, rest = body.split("## Also in this release\n\n", 1)
     assert top == ("## Top item\n\nThe biggest change in USAspending's November award data: new assistance obligations, "
-                   "up $13.0 billion from the October release.\n\n")
+                   "up $13 billion from the October release.\n\n")
     assert rest.startswith("- **Contracts:**")
     assert "year-end spending" in rest.split("\n*", 1)[1]                          # the caveat is in the note
     # no top item: no heading over the opening line or the list

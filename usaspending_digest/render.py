@@ -9,6 +9,7 @@ from topic_mail import footer, how_url
 
 from . import releases
 from .methods import SLUG
+from .rounding import round_money_parts
 from .text import REPO, TEXT, TOPIC, count, t
 
 LEAD_MIN_DOLLARS = 1e9       # the lead's change must move at least $1 billion
@@ -73,12 +74,11 @@ def what_label(what: str | None) -> str:
 
 
 def money(x: float) -> str:
-    """$12.3 billion, $845.2 million, $12,345. Sign is left to the sentence."""
+    """$12.35 billion, $845 million, $4.7 million, $12,345 (rounding.py has the rule). Sign is left to the sentence."""
     x = abs(x)
-    if x >= 1e9:
-        return t("billions", x=f"{x / 1e9:,.1f}")
     if x >= 1e6:
-        return t("millions", x=f"{x / 1e6:,.1f}")
+        _, num, unit = round_money_parts(x)
+        return t("billions" if unit == "B" else "millions", x=num)
     return f"${x:,.0f}"
 
 

@@ -289,7 +289,7 @@ def test_report_files_and_alarm(tmp_path):
     f["duplicates_report"] = {"url": duplicates.report_url("20261106"), "alarm": True, "by_product": d["by_product"]}
     note = render.note(f)
     rows, gross = duplicates.alarm(d["by_product"])
-    assert (f"In all, this release's files have {rows} rows ($5.0 billion in absolute amounts) identical to another "
+    assert (f"In all, this release's files have {rows} rows ($5.01 billion in absolute amounts) identical to another "
             "row, as counted in the [duplicates report](https://github.com/abigailhaddad/usaspending/blob/main/"
             "reports/duplicates/20261106.md).") in note
     assert (tmp_path / "out/duplicates_alarm.md").read_text().startswith(
@@ -319,34 +319,44 @@ def test_render_lead_floors_and_standing_facts():
     # dollar changes: new contract obligations $5.0B -> $7.0B (+$2.0B), at GSA $0 -> $4.0B (+$4.0B); new
     # assistance obligations $3.0B -> $16.0B (+$13.0B, the largest), at HHS the same. Counts never lead.
     assert render.lead(f) == ("The biggest change in USAspending's November award data: new assistance "
-                              "obligations, up $13.0 billion from the October release.")
+                              "obligations, up $13 billion from the October release.")
     # the year-end caveat is in the note at the end, not under "Top item" (2026-11-30)
     assert ("The October release was the first after the fiscal year ended in September, so changes from it partly "
             "reflect year-end spending.") in render.note(f)
     assert render.lead_pick(f)[3] == ("net", "assistance")
     b = render.bullets(f)
-    assert b[0].startswith("**Contracts:** $7.0 billion obligated in 6 new transactions, up $2.0 billion from the "
+    assert b[0].startswith("**Contracts:** $7 billion obligated in 6 new transactions, up $2 billion from the "
                            "October release.")
     # the lead's change is not repeated in the assistance bullet
-    assert b[1].startswith("**Grants, loans and other assistance:** $16.0 billion obligated in 3 new transactions. ")
-    assert "$13.0 billion" not in "\n".join(b)
+    assert b[1].startswith("**Grants, loans and other assistance:** $16 billion obligated in 3 new transactions. ")
+    assert "$13 billion" not in "\n".join(b)
     # re-published rows are one short sentence on their product's line, not in the note
-    assert b[0].endswith(" Not counted: 2 contract rows ($5.0 billion) that USAspending published a second time under "
+    assert b[0].endswith(" Not counted: 2 contract rows ($5.01 billion) that USAspending published a second time under "
                          "new IDs.")
     assert any(x.startswith("**Most new contract obligations:** the General Services Administration") for x in b)
     assert not any(x.startswith("**Most new assistance obligations:**") for x in b)   # HHS led both months
     body = render.body(f)
     assert body.startswith("## Top item\n\nThe biggest change in USAspending's November award data: new assistance "
-                           "obligations, up $13.0 billion from the October release.\n\n## Also in this release\n\n- ")
+                           "obligations, up $13 billion from the October release.\n\n## Also in this release\n\n- ")
     assert body.count("published a second time under new IDs") == 1
     assert not checks.footer_problems(body, how_url(methods.SLUG), REPO, claude=False)   # code-only topic
     assert duplicates.REPO_URL == methods.REPO
     assert "[New Co](https://www.usaspending.gov/award/CONT_AWD_BBB1_9700/)" in body
-    assert render.subject(f) == "USAspending awards: new assistance obligations up $13.0 billion"
+    assert render.subject(f) == "USAspending awards: new assistance obligations up $13 billion"
 
 
 def test_money():
-    assert render.money(12_345_678_901) == "$12.3 billion" and render.money(-845_200_000) == "$845.2 million"
+    # 2026-11-30 rule: under $10M one decimal, $10M to under $1B whole millions, $1B+ billions to two decimals,
+    # trailing zeros dropped, half-up; under $1M the exact dollars
+    assert render.money(12_345_678_901) == "$12.35 billion" and render.money(-845_200_000) == "$845 million"
+    cases = {4747: "$4,747", 4.7e6: "$4.7 million", 5e6: "$5 million", 9.94e6: "$9.9 million",
+             9.95e6: "$10 million", 10e6: "$10 million", 10.4e6: "$10 million", 10.5e6: "$11 million",
+             135.6e6: "$136 million", 999.4e6: "$999 million", 999.5e6: "$1 billion", 999.6e6: "$1 billion",
+             1e9: "$1 billion", 1.005e9: "$1.01 billion", 1_533_124_563: "$1.53 billion", 2.2e9: "$2.2 billion",
+             40e9: "$40 billion", 264_834_000_000: "$264.83 billion"}
+    assert {x: render.money(x) for x in cases} == cases
+    assert render.signed(-5.6e6) == "-$5.6 million" and render.signed(-135.6e6) == "-$136 million"
+    assert render.money(-1.005e9) == "$1.01 billion"          # sign is the sentence's; magnitude rounds the same
     assert render.money(12_345) == "$12,345"
 
 

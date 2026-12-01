@@ -1,15 +1,13 @@
 # The "USAspending awards" topic of the Federal Data Stories newsletter (usaspending_digest/).
 #
-# Scheduled daily at 15:47 UTC, after the 09:23 refresh (refresh.yml) has usually drained. USAspending regenerates
+# The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts it daily at 10:47 am ET with a dispatch,
+# scheduled: true, after the 4:23 am ET refresh (refresh.yml) has usually drained. USAspending regenerates
 # its archive about once a month (lately on the 6th); the mirror takes a few days to copy a cycle. A run does
 # nothing unless the newest release on the mirror (all four files the digest reads carry the same new archive date
 # in metadata/manifest.json) is newer than every month in posts/usaspending/ and reached the mirror in the past 14
 # days. Once an edition is posted, an unposted release older than that fails the run (exit 4, so notify opens an
 # issue); send it from a checkout with `--release <datestamp> --mode send`. A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a
 # Buttondown draft.
-#
-# The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the daily run on time with a dispatch,
-# scheduled: true, which acts exactly as the scheduled run.
 #
 # Other manual runs never send: dry-run writes out/ (uploaded as a run artifact); draft saves a draft; example saves a
 # draft labelled [Example] (edition <month>-example) and emails a test copy to the PREVIEW_TO secret only.
@@ -23,8 +21,6 @@
 name: USAspending awards email
 
 on:
-  schedule:
-    - cron: "47 15 * * *"
   workflow_dispatch:
     inputs:
       release:

@@ -51,3 +51,10 @@ def test_a_scheduled_dispatch_acts_as_the_scheduled_run():
     assert "event_name" not in WF_PATH.read_text()
     refresh = (ROOT / ".github" / "workflows" / "refresh.yml").read_text()
     assert "event_name" not in refresh and "github.event.schedule" not in refresh
+
+
+def test_only_the_worker_starts_the_daily_runs():
+    # GitHub's schedule ran hours late and only added a second, late run; the newsletter-cron Worker is the only clock.
+    assert set(WF[True]) == {"workflow_dispatch"}
+    refresh = yaml.safe_load((ROOT / ".github" / "workflows" / "refresh.yml").read_text())
+    assert set(refresh[True]) == {"workflow_dispatch"}

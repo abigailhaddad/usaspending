@@ -3,6 +3,14 @@ name: Backfill / refresh HF dataset
 # Drains changed archive files into the HF dataset, then self-chains a fresh run
 # (new runner IP) while files remain — the CDN locks an IP after ~15-20 files.
 # The manifest (committed back each run) makes it resumable.
+#
+# The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the
+# daily run at 4:23 am ET with a dispatch (no inputs, so every default). Daily
+# because the source re-publishes ~monthly, but on no fixed weekday (the last
+# three cycles all landed on the 6th: a Saturday, a Monday, a Thursday), so a
+# weekly poll left a new cycle unused for up to six days. A no-op poll costs
+# ~40s -- the whole cost of daily was the redundant serve rebuild it used to
+# trigger, which the "Rebuild serve layer" step below now gates.
 
 on:
   workflow_dispatch:
@@ -27,15 +35,6 @@ on:
         description: "(chain bookkeeping; leave 0) earlier hops IP-blocked before any file landed"
         required: false
         default: "0"
-  schedule:
-    # Daily. The source re-publishes ~monthly, but on no fixed weekday (the last
-    # three cycles all landed on the 6th: a Saturday, a Monday, a Thursday), so a
-    # weekly poll left a new cycle unused for up to six days. A no-op poll costs
-    # ~40s -- the whole cost of daily was the redundant serve rebuild it used to
-    # trigger, which the "Rebuild serve layer" step below now gates. Deliberately
-    # an odd minute, not :00: GitHub drops/delays scheduled runs most at the top
-    # of the hour.
-    - cron: "23 9 * * *"
 
 permissions:
   contents: write   # commit the updated manifest

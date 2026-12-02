@@ -13744,76 +13744,76 @@
     "updated_at": "2026-12-02T14:12:43.683141+00:00"
   },
   "assistance/2022/054": {
-    "datestamp": "20260706",
-    "etag": "61a998f416ccbec38caa077848834ff3",
-    "parquet_bytes": 4660,
+    "datestamp": "20261106",
+    "etag": "35218b903291176ee25c73f1bd18081f",
+    "parquet_bytes": 4806,
     "parquet_key": "assistance/fiscal_year=2022/agency=054/part.parquet",
     "rows": 0,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "assistance/2022/060": {
-    "datestamp": "20260706",
-    "etag": "dd192731b8ae07f1ca7496a8b71795bc-2",
-    "parquet_bytes": 10546542,
+    "datestamp": "20261106",
+    "etag": "998c2e84a59e4a87a38db9b0256518aa-2",
+    "parquet_bytes": 10544603,
     "parquet_key": "assistance/fiscal_year=2022/agency=060/part.parquet",
     "rows": 217804,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "assistance/2022/061": {
-    "datestamp": "20260706",
-    "etag": "e778fd25ee7b3f79c79acb641086656f",
-    "parquet_bytes": 28674,
+    "datestamp": "20261106",
+    "etag": "2e9ff597c2066a460ae6854321a4762c",
+    "parquet_bytes": 30585,
     "parquet_key": "assistance/fiscal_year=2022/agency=061/part.parquet",
     "rows": 11,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "assistance/2022/062": {
-    "datestamp": "20260706",
-    "etag": "ae4356eb903fed79a60fa2d0bd381552",
-    "parquet_bytes": 4660,
+    "datestamp": "20261106",
+    "etag": "25ec34fb72dd43b34dd8bc26d53bd565",
+    "parquet_bytes": 4806,
     "parquet_key": "assistance/fiscal_year=2022/agency=062/part.parquet",
     "rows": 0,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "assistance/2022/065": {
-    "datestamp": "20260706",
-    "etag": "058adbafa9ba2df66e3816db670583c2",
-    "parquet_bytes": 4660,
+    "datestamp": "20261106",
+    "etag": "3ae090ee07f5539e1cef18329c9037c5",
+    "parquet_bytes": 4806,
     "parquet_key": "assistance/fiscal_year=2022/agency=065/part.parquet",
     "rows": 0,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "assistance/2022/068": {
-    "datestamp": "20260706",
-    "etag": "c942f05c04ee3d6430ff614807bda738",
-    "parquet_bytes": 3486119,
+    "datestamp": "20261106",
+    "etag": "3fec7ede26544ec8b853cd79b942b1ec",
+    "parquet_bytes": 3488223,
     "parquet_key": "assistance/fiscal_year=2022/agency=068/part.parquet",
     "rows": 6277,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "assistance/2022/069": {
-    "datestamp": "20260706",
-    "etag": "494dbf1bdb0e337f47c2025dadbb99d3-4",
-    "parquet_bytes": 27325548,
+    "datestamp": "20261106",
+    "etag": "7e1eb0191ceb50a45fc9f35bc210efb7-4",
+    "parquet_bytes": 27301917,
     "parquet_key": "assistance/fiscal_year=2022/agency=069/part.parquet",
-    "rows": 126238,
-    "updated_at": "2026-07-13T12:18:11.381161+00:00"
+    "rows": 126240,
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "assistance/2022/070": {
-    "datestamp": "20260706",
-    "etag": "a80404ebfb668a5c19cfbc7d54fd5cd4-2",
-    "parquet_bytes": 8244111,
+    "datestamp": "20261106",
+    "etag": "e62c614fdcc2489d901b441a1eca6292-2",
+    "parquet_bytes": 8107003,
     "parquet_key": "assistance/fiscal_year=2022/agency=070/part.parquet",
     "rows": 105657,
-    "updated_at": "2026-07-13T12:18:11.381161+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "assistance/2022/071": {
-    "datestamp": "20260706",
-    "etag": "1dd5ca39ce5e277b236a244171244f90",
-    "parquet_bytes": 4660,
+    "datestamp": "20261106",
+    "etag": "d29e44c775cfafb05b7ed268739307c1",
+    "parquet_bytes": 4806,
     "parquet_key": "assistance/fiscal_year=2022/agency=071/part.parquet",
     "rows": 0,
-    "updated_at": "2026-07-13T12:18:11.381161+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "assistance/2022/072": {
     "datestamp": "20260706",
@@ -32720,76 +32720,76 @@
     "updated_at": "2026-12-02T14:12:43.683141+00:00"
   },
   "contracts/2022/051": {
-    "datestamp": "20260706",
-    "etag": "c4af4bab08a52ca41936c44685c7c4e5",
+    "datestamp": "20261106",
+    "etag": "9d8717c52fb4e5fc7ff03b047c429e6b",
     "parquet_bytes": 12010,
     "parquet_key": "contracts/fiscal_year=2022/agency=051/part.parquet",
     "rows": 0,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "contracts/2022/054": {
-    "datestamp": "20260706",
-    "etag": "ab0e5a02d905a49e122e07a4c461f2c5",
-    "parquet_bytes": 100298,
+    "datestamp": "20261106",
+    "etag": "d99fb7027acb77ec5a5c145732549955",
+    "parquet_bytes": 104186,
     "parquet_key": "contracts/fiscal_year=2022/agency=054/part.parquet",
     "rows": 86,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "contracts/2022/060": {
-    "datestamp": "20260706",
-    "etag": "30167416a499eb7af8a9e5624d873513",
-    "parquet_bytes": 180713,
+    "datestamp": "20261106",
+    "etag": "b03fb66a30887e25488f22d112747cde",
+    "parquet_bytes": 184154,
     "parquet_key": "contracts/fiscal_year=2022/agency=060/part.parquet",
     "rows": 482,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "contracts/2022/061": {
-    "datestamp": "20260706",
-    "etag": "0b092f95bac8cb7178a8b5e3f68d69dd",
-    "parquet_bytes": 231990,
+    "datestamp": "20261106",
+    "etag": "44831dc735f8316a691dc89043c580a0",
+    "parquet_bytes": 235041,
     "parquet_key": "contracts/fiscal_year=2022/agency=061/part.parquet",
     "rows": 660,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "contracts/2022/062": {
-    "datestamp": "20260706",
-    "etag": "bbf8ecf452dd27c7cfdac587d580c86e",
+    "datestamp": "20261106",
+    "etag": "e8b208cfdbbd9dab7dba0b4aad1d0429",
     "parquet_bytes": 12010,
     "parquet_key": "contracts/fiscal_year=2022/agency=062/part.parquet",
     "rows": 0,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "contracts/2022/065": {
-    "datestamp": "20260706",
-    "etag": "7c55fd209abd90174129dacf3f3ae098",
-    "parquet_bytes": 100562,
+    "datestamp": "20261106",
+    "etag": "675573fa6c0d68b3f79386493bbd6eb1",
+    "parquet_bytes": 104628,
     "parquet_key": "contracts/fiscal_year=2022/agency=065/part.parquet",
     "rows": 66,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "contracts/2022/068": {
-    "datestamp": "20260706",
-    "etag": "684905bcda36c7b9a9abdf672b7f2d98",
-    "parquet_bytes": 2549794,
+    "datestamp": "20261106",
+    "etag": "11039e1f999e37b95dc2a8c4d5811b03",
+    "parquet_bytes": 2540556,
     "parquet_key": "contracts/fiscal_year=2022/agency=068/part.parquet",
-    "rows": 12660,
-    "updated_at": "2026-07-13T12:15:38.433460+00:00"
+    "rows": 12661,
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "contracts/2022/069": {
-    "datestamp": "20260706",
-    "etag": "e45e79ee5a84fc836af655cb707c038c-2",
-    "parquet_bytes": 6911567,
+    "datestamp": "20261106",
+    "etag": "3c9832589daca4fa34d2317ccf2042c0-2",
+    "parquet_bytes": 6898852,
     "parquet_key": "contracts/fiscal_year=2022/agency=069/part.parquet",
-    "rows": 33502,
-    "updated_at": "2026-07-13T12:18:11.381161+00:00"
+    "rows": 33503,
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "contracts/2022/070": {
-    "datestamp": "20260706",
-    "etag": "d9865e299fba69b8d8d5da8e60d27cba-3",
-    "parquet_bytes": 11950308,
+    "datestamp": "20261106",
+    "etag": "59c5b59df4824b42c67fcc3f856789cd-3",
+    "parquet_bytes": 11885212,
     "parquet_key": "contracts/fiscal_year=2022/agency=070/part.parquet",
-    "rows": 56882,
-    "updated_at": "2026-07-13T12:18:11.381161+00:00"
+    "rows": 56894,
+    "updated_at": "2026-12-02T14:13:56.467287+00:00"
   },
   "contracts/2022/071": {
     "datestamp": "20260706",

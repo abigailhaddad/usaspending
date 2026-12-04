@@ -370,15 +370,17 @@ def test_award_descriptions_in_readable_case():
     f["cur"]["assistance"]["top_awards"] = []
     line = render._award_line(big, "contracts")
     assert line == ("[Lockheed Martin Corporation](https://www.usaspending.gov/award/CONT_AWD_X/): $1.6 billion from "
-                    "the Department of Defense (Department of the Navy), N0001926F2171. What it is for, in its own "
-                    "words: This Contract Procures Air Vehicle Initial Spares for Fiscal Year 2026 F-35 Production "
-                    "Aircraft (category: Aircraft, Fixed Wing).")
+                    "the Department of Defense (Department of the Navy), N0001926F2171. Described as \"This Contract "
+                    "Procures Air Vehicle Initial Spares for Fiscal Year 2026 F-35 Production Aircraft\" (category: "
+                    "Aircraft, Fixed Wing).")
     assert render.subject(f) == "USAspending awards: $1.6 billion contract to Lockheed Martin"
     # a description that says nothing is quoted, and the category is the clue
     vague = dict(big, description="SEE THE STATEMENT OF WORK", what="COMBAT SHIPS AND LANDING VESSELS")
     assert render.about(vague, "contracts") == (
-        ' Its own description says only "See the Statement of Work", so the category is the best clue: Combat Ships '
-        'and Landing Vessels.')
+        ' Its description says only "See the Statement of Work"; its category is Combat Ships and Landing Vessels.')
+    # the top item's award is not described a second time in the list of biggest awards
+    body = render.body(f)
+    assert body.count("Air Vehicle Initial Spares") == 1 and "the top item above" in body
     assert render.is_vague("N/A") and render.is_vague(".") and not render.is_vague("Air vehicle spares")
     # an assistance program: the Assistance Listing number is dropped, the title kept
     asst = dict(big, what="93.568 LOW-INCOME HOME ENERGY ASSISTANCE", description="LIHEAP FY26 FORMULA GRANT")

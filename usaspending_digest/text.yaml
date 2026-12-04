@@ -80,13 +80,14 @@ text:
     The largest new award in USAspending's {month} data is a {amount} {w} to [{recipient}]({url}) from
     {agency}{sub}. It is dated {date} and was not in the {prev_month} release.{about}
   award_noun: {contracts: contract, assistance: assistance award}
-  about_informative: "{space}What it is for, in its own words: {desc}{category}."
-  about_vague: "{space}Its own description says only \"{desc}\"{category}."
+  award_line_top: "[{recipient}]({url}): {amount}, {id}, the top item above."
+  about_informative: "{space}Described as \"{desc}\"{category}."
+  about_vague: "{space}Its description says only \"{desc}\"{category}."
   about_none: "{space}It has no description in the data{category}."
   category_contracts: " (category: {label})"
   category_assistance: " (program: {label})"
-  vague_category_contracts: ", so the category is the best clue: {label}"
-  vague_category_assistance: ", so the program is the best clue: {label}"
+  vague_category_contracts: "; its category is {label}"
+  vague_category_assistance: "; its program is {label}"
   none_category_contracts: "; its category is {label}"
   none_category_assistance: "; its program is {label}"
   terms: >-

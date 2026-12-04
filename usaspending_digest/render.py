@@ -340,7 +340,12 @@ def bullets(f: dict) -> list[str]:
         # facts.TOP_AWARDS cuts the list: say how many and how many more (Abigail, 2026-12-01: no silent cuts)
         head = (t("bullet_biggest_cut", k=n(len(top)), rest=n(x["n"] - len(top))) if x["n"] > len(top)
                 else t("bullet_biggest"))
-        top = (head + "\n" + "\n".join(f"    - {_award_line(a, prod)}" for a in top)) if top else ""
+        lead = lead_award(f)
+        def line(a: dict) -> str:   # the top item's award is not described twice
+            if lead and lead[0] == prod and lead[1] is a:
+                return t("award_line_top", recipient=title_case(a["recipient"]), url=a["url"], amount=money(a["amount"]), id=a["id"])
+            return _award_line(a, prod)
+        top = (head + "\n" + "\n".join(f"    - {line(a)}" for a in top)) if top else ""
         out.append(t("bullet_new_awards", w=PRODUCT_WORDS[prod], n=n(x["n"]), move=move, amount=money(x["amount"]),
                      top=top))
     if comp:

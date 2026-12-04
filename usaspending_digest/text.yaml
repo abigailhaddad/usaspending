@@ -19,6 +19,8 @@ text:
   subject: "{topic}: {what} {direction} {diff}"
   subject_net: "new {w} obligations"
   subject_deob: "{w} deobligations"
+  # 2026-12-04: the subject names the biggest new award (render.lead_award), not a month-over-month change
+  subject_award: "{topic}: {amount} {w} to {recipient}"
   subject_agency: "{agency} {w} obligations"
   subject_agency_compact: "{agency} {w}"   # when subject_agency does not fit even with the short name
   # no lead (nothing comparable, or no change of $1 billion or more)
@@ -72,6 +74,27 @@ text:
   lead: >-
     The biggest change in USAspending's {month} award data: {measure}, {direction} {diff} from the {prev_month}
     release.
+  # 2026-12-04: the top item is the largest new award; the biggest month-to-month change is the first item under
+  # "Also in this release", with the year-end caveat beside it.
+  lead_award: >-
+    The largest new award in USAspending's {month} data is a {amount} {w} to [{recipient}]({url}) from
+    {agency}{sub}. It is dated {date} and was not in the {prev_month} release.{about}
+  award_noun: {contracts: contract, assistance: assistance award}
+  about_informative: "{space}What it is for, in its own words: {desc}{category}."
+  about_vague: "{space}Its own description says only \"{desc}\"{category}."
+  about_none: "{space}It has no description in the data{category}."
+  category_contracts: " (category: {label})"
+  category_assistance: " (program: {label})"
+  vague_category_contracts: ", so the category is the best clue: {label}"
+  vague_category_assistance: ", so the program is the best clue: {label}"
+  none_category_contracts: "; its category is {label}"
+  none_category_assistance: "; its program is {label}"
+  terms: >-
+    *Terms: an award is a contract or grant. An obligation is money the government has committed to pay, and a
+    deobligation takes some back. A transaction is one entry in the data, either a new award or a change to one. A
+    release is USAspending's monthly data refresh; "new" means not in last month's release.*
+  swing: >-
+    **Biggest change from the {prev_month} release:** {measure}, {direction} {diff}.{yearend}
   year_end_prev: >-
     {space}The {prev_month} release was the first after the fiscal year ended in September, so changes from it
     partly reflect year-end spending.
@@ -81,9 +104,8 @@ text:
 
   same_as: "the same as the {prev_month} release"
   moved: "{direction} {amount} from the {prev_month} release"
-  award_line: "[{recipient}]({url}): {amount} from {agency}{sub}, {id}{what}"
+  award_line: "[{recipient}]({url}): {amount} from {agency}{sub}, {id}.{about}"
   award_sub: " ({sub})"
-  award_what: "; {what}"
   # an assistance award's program when USAspending gives its Assistance Listing number but no title
   aln_number: "Assistance Listing {number}"
 

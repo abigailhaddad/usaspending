@@ -75,23 +75,25 @@ def test_plan_uses_this_releases_years_and_empty_only_before_the_year_starts():
 CCOLS = ("contract_transaction_unique_key, contract_award_unique_key, award_id_piid, modification_number, "
          "federal_action_obligation, action_date, awarding_agency_code, awarding_agency_name, "
          "awarding_sub_agency_name, recipient_name, action_type_code, action_type, "
-         "product_or_service_code_description, usaspending_permalink, last_modified_date")
+         "product_or_service_code_description, transaction_description, prime_award_base_transaction_description, "
+         "usaspending_permalink, last_modified_date")
 ACOLS = ("assistance_transaction_unique_key, assistance_award_unique_key, award_id_fain, award_id_uri, "
          "modification_number, federal_action_obligation, action_date, awarding_agency_code, awarding_agency_name, "
          "awarding_sub_agency_name, recipient_name, action_type_code, record_type_code, cfda_number, cfda_title, "
-         "usaspending_permalink, last_modified_date")
+         "transaction_description, prime_award_base_transaction_description, usaspending_permalink, last_modified_date")
 
 
 def c(key, award, mod, amt, date="2026-07-01", agency=("097", "Department of Defense"), at=None, rec="ACME",
-      lm="2026-10-20"):
+      lm="2026-10-20", desc=None, mod_desc=None):
     return (key, award, award[9:13], mod, amt, date, agency[0], agency[1], "Army", rec, at,
             {"F": "TERMINATE FOR CONVENIENCE (COMPLETE OR PARTIAL)"}.get(at), "GUIDED MISSILES",
-            f"https://www.usaspending.gov/award/{award}/", lm)
+            mod_desc if mod_desc is not None else desc, desc, f"https://www.usaspending.gov/award/{award}/", lm)
 
 
-def a(key, award, amt, at="A1", rt="2", date="2026-10-01", agency=("075", "Department of Health and Human Services")):
+def a(key, award, amt, at="A1", rt="2", date="2026-10-01", agency=("075", "Department of Health and Human Services"),
+      desc=None):
     return (key, award, award[9:], None, None, amt, date, agency[0], agency[1], "CMS", "STATE X", at, rt, "93.778",
-            "Medical Assistance Program", f"https://www.usaspending.gov/award/{award}/", "2026-10-20")
+            "Medical Assistance Program", desc, desc, f"https://www.usaspending.gov/award/{award}/", "2026-10-20")
 
 
 def table(con, name, cols, rows):
@@ -316,33 +318,83 @@ def test_extra_years_in_the_plan():
 
 def test_render_lead_floors_and_standing_facts():
     f = sample_facts()
+    # the top item is the largest new award (2026-12-04), not a month-to-month change: here the $7 billion
+    # assistance award, bigger than the biggest contract award ($3 billion)
+    assert render.lead_award(f)[0] == "assistance"
+    assert render.lead(f) == (
+        "The largest new award in USAspending's November data is a $7 billion assistance award to [State X]"
+        "(https://www.usaspending.gov/award/ASST_NON_N1/) from the Department of Health and Human Services (CMS). "
+        "It is dated October 1, 2026 and was not in the October release. It has no description in the data; its "
+        "program is Medical Assistance Program.")
     # dollar changes: new contract obligations $5.0B -> $7.0B (+$2.0B), at GSA $0 -> $4.0B (+$4.0B); new
     # assistance obligations $3.0B -> $16.0B (+$13.0B, the largest), at HHS the same. Counts never lead.
-    assert render.lead(f) == ("The biggest change in USAspending's November award data: new assistance "
-                              "obligations, up $13 billion from the October release.")
-    # the year-end caveat is in the note at the end, not under "Top item" (2026-11-30)
-    assert ("The October release was the first after the fiscal year ended in September, so changes from it partly "
-            "reflect year-end spending.") in render.note(f)
+    assert render.swing_lead(f) == ("The biggest change in USAspending's November award data: new assistance "
+                                    "obligations, up $13 billion from the October release.")
     assert render.lead_pick(f)[3] == ("net", "assistance")
     b = render.bullets(f)
-    assert b[0].startswith("**Contracts:** $7 billion obligated in 6 new transactions, up $2 billion from the "
+    # the biggest change is the first item, with the year-end caveat beside it (not repeated in the note)
+    assert b[0] == ("**Biggest change from the October release:** new assistance obligations, up $13 billion. The "
+                    "October release was the first after the fiscal year ended in September, so changes from it "
+                    "partly reflect year-end spending.")
+    assert "fiscal year ended" not in render.note(f)
+    assert b[1].startswith("**Contracts:** $7 billion obligated in 6 new transactions, up $2 billion from the "
                            "October release.")
     # the lead's change is not repeated in the assistance bullet
-    assert b[1].startswith("**Grants, loans and other assistance:** $16 billion obligated in 3 new transactions. ")
-    assert "$13 billion" not in "\n".join(b)
+    assert b[2].startswith("**Grants, loans and other assistance:** $16 billion obligated in 3 new transactions. ")
+    assert "$13 billion" not in "\n".join(b[1:])
     # re-published rows are one short sentence on their product's line, not in the note
-    assert b[0].endswith(" Not counted: 2 contract rows ($5 billion) that USAspending published a second time under "
+    assert b[1].endswith(" Not counted: 2 contract rows ($5 billion) that USAspending published a second time under "
                          "new IDs.")
     assert any(x.startswith("**Most new contract obligations:** the General Services Administration") for x in b)
     assert not any(x.startswith("**Most new assistance obligations:**") for x in b)   # HHS led both months
     body = render.body(f)
-    assert body.startswith("## Top item\n\nThe biggest change in USAspending's November award data: new assistance "
-                           "obligations, up $13 billion from the October release.\n\n## Also in this release\n\n- ")
+    assert body.startswith("## Top item\n\nThe largest new award in USAspending's November data is a $7 billion "
+                           "assistance award to [State X]")
+    assert "\n\n*Terms: an award is a contract or grant. An obligation is money" in body
+    assert "\n\n## Also in this release\n\n- **Biggest change from the October release:**" in body
     assert body.count("published a second time under new IDs") == 1
     assert not checks.footer_problems(body, how_url(methods.SLUG), REPO, claude=False)   # code-only topic
+    assert not checks.list_problems(body)
     assert duplicates.REPO_URL == methods.REPO
     assert "[New Co](https://www.usaspending.gov/award/CONT_AWD_BBB1_9700/)" in body
+    assert render.subject(f) == "USAspending awards: $7 billion assistance award to State X"
+
+
+def test_award_descriptions_in_readable_case():
+    f = sample_facts()
+    big = {"recipient": "LOCKHEED MARTIN CORPORATION", "amount": 1_603_067_858.0, "action_date": "2026-07-15",
+           "agency": "Department of Defense", "sub_agency": "Department of the Navy", "id": "N0001926F2171",
+           "url": "https://www.usaspending.gov/award/CONT_AWD_X/", "what": "AIRCRAFT, FIXED WING",
+           "description": "THIS CONTRACT PROCURES AIR VEHICLE INITIAL SPARES FOR FISCAL YEAR 2026 F-35 PRODUCTION AIRCRAFT"}
+    f["cur"]["contracts"]["top_awards"] = [big]
+    f["cur"]["assistance"]["top_awards"] = []
+    line = render._award_line(big, "contracts")
+    assert line == ("[Lockheed Martin Corporation](https://www.usaspending.gov/award/CONT_AWD_X/): $1.6 billion from "
+                    "the Department of Defense (Department of the Navy), N0001926F2171. What it is for, in its own "
+                    "words: This Contract Procures Air Vehicle Initial Spares for Fiscal Year 2026 F-35 Production "
+                    "Aircraft (category: Aircraft, Fixed Wing).")
+    assert render.subject(f) == "USAspending awards: $1.6 billion contract to Lockheed Martin"
+    # a description that says nothing is quoted, and the category is the clue
+    vague = dict(big, description="SEE THE STATEMENT OF WORK", what="COMBAT SHIPS AND LANDING VESSELS")
+    assert render.about(vague, "contracts") == (
+        ' Its own description says only "See the Statement of Work", so the category is the best clue: Combat Ships '
+        'and Landing Vessels.')
+    assert render.is_vague("N/A") and render.is_vague(".") and not render.is_vague("Air vehicle spares")
+    # an assistance program: the Assistance Listing number is dropped, the title kept
+    asst = dict(big, what="93.568 LOW-INCOME HOME ENERGY ASSISTANCE", description="LIHEAP FY26 FORMULA GRANT")
+    assert render.about(asst, "assistance").endswith("(program: Low-Income Home Energy Assistance).")
+    # long descriptions are cut at a word; quotes inside cannot break the sentence
+    long = dict(big, description="A " + "LONG WORD " * 60)
+    assert len(render.description_label(long["description"])) <= render.DESCRIPTION_MAX_CHARS
+    assert render.description_label(long["description"]).endswith("…")
+    # a very long recipient is cut at a word and the subject stays in limit
+    f["cur"]["contracts"]["top_awards"] = [dict(big, recipient="THE BOARD OF TRUSTEES OF THE LELAND STANFORD JUNIOR UNIVERSITY AND AFFILIATES")]
+    assert len(render.subject(f)) <= render.SUBJECT_MAX_CHARS
+    # nothing to lead with: the old opening (largest change) and the old subject
+    f["cur"]["contracts"]["top_awards"] = []
+    assert render.lead(f).startswith("The biggest change in USAspending's November award data")
     assert render.subject(f) == "USAspending awards: new assistance obligations up $13 billion"
+    assert not checks.list_problems(render.body(f))
 
 
 def test_money():

@@ -6,6 +6,7 @@ with the same columns.
 """
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import duckdb
@@ -19,14 +20,20 @@ COLUMNS = {
                   "modification_number", "parent_award_id_piid", "federal_action_obligation", "action_date",
                   "awarding_agency_code", "awarding_agency_name", "awarding_sub_agency_name", "recipient_name",
                   "recipient_uei", "action_type_code", "action_type", "award_type_code",
-                  "product_or_service_code_description", "initial_report_date", "last_modified_date",
+                  "product_or_service_code_description", "transaction_description",
+                  "prime_award_base_transaction_description", "initial_report_date", "last_modified_date",
                   "usaspending_permalink"],
     "assistance": ["assistance_transaction_unique_key", "assistance_award_unique_key", "award_id_fain",
                    "award_id_uri", "modification_number", "federal_action_obligation", "action_date",
                    "awarding_agency_code", "awarding_agency_name", "awarding_sub_agency_name", "recipient_name",
                    "recipient_uei", "action_type_code", "assistance_type_code", "record_type_code", "cfda_number",
-                   "cfda_title", "initial_report_date", "last_modified_date", "usaspending_permalink"],
+                   "cfda_title", "transaction_description",
+                   "prime_award_base_transaction_description", "initial_report_date", "last_modified_date", "usaspending_permalink"],
 }
+# Only the newest release's award list (facts.changes, full=True) shows an award's own description, so the previous
+# release is read without these two columns (they are the biggest text columns).
+DESCRIPTION_COLUMNS = ("transaction_description", "prime_award_base_transaction_description")
+PREV_COLUMNS = {p: [c for c in cols if c not in DESCRIPTION_COLUMNS] for p, cols in COLUMNS.items()}
 KEY = {"contracts": "contract_transaction_unique_key", "assistance": "assistance_transaction_unique_key"}
 AWARD = {"contracts": "contract_award_unique_key", "assistance": "assistance_award_unique_key"}
 # Enough to tell which of a release's rows were already in the previous one (for the oldest copy a digest reads).
@@ -40,7 +47,8 @@ def _q(c: str) -> str:
 
 def fetch(con: duckdb.DuckDBPyConnection, copy: releases.Copy, cache: Path, columns: list[str]) -> Path:
     cache.mkdir(parents=True, exist_ok=True)
-    tag = "match" if columns == MATCH_COLUMNS[copy.product] else "full"
+    # the tag names the column set, so a cache made before a column was added is never read as current
+    tag = "match" if columns == MATCH_COLUMNS[copy.product] else "full" + hashlib.md5(",".join(columns).encode()).hexdigest()[:6]
     out = cache / f"{copy.product}_{copy.fy}_{copy.commit or 'empty'}_{tag}.parquet"
     if out.exists():
         return out
@@ -92,7 +100,7 @@ def views(con: duckdb.DuckDBPyConnection, plan: dict, cache: Path) -> None:
             cps = [plan["copies"].get((role, p, fy)) for fy in plan["fys"]]
             if any(c is None for c in cps):
                 continue
-            cols = MATCH_COLUMNS[p] if role == "prev2" else COLUMNS[p]
+            cols = {"prev2": MATCH_COLUMNS, "prev": PREV_COLUMNS}.get(role, COLUMNS)[p]
             _view(con, f"{role}_{p}", [(str(fetch(con, c, cache, cols)), archive_name(c)) for c in cps], p)
     for p, fy in plan.get("extra", []):
         for role in ("xcur", "xprev"):

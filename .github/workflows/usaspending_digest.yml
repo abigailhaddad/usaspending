@@ -68,7 +68,7 @@ jobs:
       - name: Build the email
         # topic-mail's send-mode action turns the event and inputs into --mode/--example/--preview-to (schedule: send
         # with SEND_ENABLED "true", else draft; example: draft plus a test copy; dispatch: the mode input).
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@403906cd2f21644cdf8ec2ed8371ce395027fd9c
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@368f74fb37ae2ca07fbb350b0a20e444f02659fb
         env:
           RELEASE: ${{ inputs.release }}
         with:
@@ -122,7 +122,7 @@ jobs:
   notify:
     needs: digest
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@403906cd2f21644cdf8ec2ed8371ce395027fd9c
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@368f74fb37ae2ca07fbb350b0a20e444f02659fb
     permissions:
       issues: write
     with:

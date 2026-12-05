@@ -156,12 +156,15 @@ def changes(con: duckdb.DuckDBPyConnection, p: str, cur: str, prev: str, tag: st
             WITH base AS (SELECT * FROM {t} WHERE counted AND {_base_filter(p)}
                           QUALIFY row_number() OVER (PARTITION BY {a} ORDER BY action_date, {KEY[p]}) = 1)
             SELECT w.{a}, w.amount, {ident}, b.recipient_name, b.awarding_agency_code, b.awarding_agency_name,
-                   b.awarding_sub_agency_name, b.action_date, b.usaspending_permalink, {what}
+                   b.awarding_sub_agency_name, b.action_date, b.usaspending_permalink, {what},
+                   coalesce(nullif(trim(b.prime_award_base_transaction_description), ''),
+                            nullif(trim(b.transaction_description), ''))
             FROM awards_{tag}_{p} w JOIN base b USING ({a})
-            ORDER BY w.amount DESC, w.{a} LIMIT {TOP_AWARDS}""").fetchall()
+            ORDER BY w.amount DESC, w.{a} LIMIT {TOP_AWARDS}""").fetchall()   # description: the award's own, from its first transaction
         out["top_awards"] = [{"award_key": r[0], "amount": float(r[1]), "id": r[2], "recipient": r[3],
                               "agency_code": r[4], "agency": r[5], "sub_agency": r[6], "action_date": str(r[7]),
-                              "url": r[8], "what": (r[9] or "").strip()} for r in top]
+                              "url": r[8], "what": (r[9] or "").strip(),
+                              "description": (r[10] or "").strip()} for r in top]
         rows = con.execute(f"""SELECT strftime(action_date, '%Y-%m'), count(*), sum(federal_action_obligation)
             FROM {t} WHERE counted GROUP BY 1 ORDER BY 1""").fetchall()
         out["by_month"] = [{"month": m, "n": int(k), "net": float(v or 0)} for m, k, v in rows]

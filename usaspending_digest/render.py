@@ -31,7 +31,8 @@ def _word(w: str, first: bool) -> str:
     lead, core, tail = m.groups()
     if not core:
         return w
-    if (core in KEEP_UPPER or core.rstrip(".") in KEEP_UPPER or "." in core.rstrip(".") or any(ch.isdigit() for ch in core)
+    acro_in_parens = "(" in lead and ")" in tail and len(core) <= 8    # "(UNMISS)", "(PPV)": an acronym stays
+    if (acro_in_parens or core in KEEP_UPPER or core.rstrip(".") in KEEP_UPPER or "." in core.rstrip(".") or any(ch.isdigit() for ch in core)
             or not set(core) & set("AEIOUY")):
         out = core
     elif not first and core.lower() in SMALL:
@@ -71,6 +72,43 @@ def what_label(what: str | None) -> str:
     if m:
         return title_case(m.group(2)) if m.group(2) else t("aln_number", number=m.group(1))
     return title_case(w)
+
+
+DESCRIPTION_MAX_CHARS = 170
+# Descriptions that say nothing about the award (checked against the data's text, case and punctuation aside).
+VAGUE = frozenset("""see statement of work|see the statement of work|see sow|see attached|see attachment|see scope of work|
+see the scope of work|see pws|see the pws|n/a|na|none|tbd|tba|not available|not applicable|unknown|award|contract|
+purchase order|delivery order|task order|base award|new award|miscellaneous|various|supplies|services""".replace("\n", "").split("|"))
+
+
+def is_vague(desc: str | None) -> bool:
+    d = " ".join(str(desc or "").lower().split()).strip(" .,;:-_*")
+    return len(d) < 4 or d in VAGUE
+
+
+def description_label(desc: str | None) -> str:
+    """An award's own description in readable case (title_case leaves mixed-case text alone), cut at a word if it runs
+    past DESCRIPTION_MAX_CHARS, with no closing full stop (the sentence adds one)."""
+    d = title_case(str(desc or "").strip().rstrip(".")).strip()
+    return shorten(d, DESCRIPTION_MAX_CHARS).replace('"', "'")
+
+
+def about(x: dict, prod: str) -> str:
+    """One sentence on what an award is: its own description (the first transaction's description in the data) and its
+    category (contracts: product or service code; assistance: program), each in readable case. A description that
+    says nothing ("SEE THE STATEMENT OF WORK") is quoted and the category is offered as the clue; no description at all
+    says so."""
+    label = what_label(x.get("what"))
+    desc = (x.get("description") or "").strip()
+    c = prod == "contracts"
+    if not desc:
+        return t("about_none", desc="", category=t("none_category_contracts" if c else "none_category_assistance",
+                                                   label=label) if label else "")
+    if is_vague(desc):
+        return t("about_vague", desc=description_label(desc),
+                 category=t("vague_category_contracts" if c else "vague_category_assistance", label=label) if label else "")
+    return t("about_informative", desc=description_label(desc),
+             category=t("category_contracts" if c else "category_assistance", label=label) if label else "")
 
 
 def money(x: float) -> str:
@@ -123,11 +161,26 @@ def shorten(s: str, n: int) -> str:
 
 
 def subject(f: dict) -> str:
-    """'<topic>: HHS assistance obligations up $264.8 billion' (2026-11-30): the topic name and the top item (the
-    lead's change, lead_pick) in a few words, with the lead's one number; no date or month. The first that fits in
+    """'<topic>: $2.2 billion contract to Tote Services, LLC' (2026-12-04): the topic name and the top item (the
+    largest new award, lead_award), with its amount and recipient, the recipient cut at a word if the subject would
+    pass SUBJECT_MAX_CHARS. With no new award, the 2026-11-30 form: '<topic>: HHS assistance obligations up $264.8
+    billion', the largest change (lead_pick) in a few words, with its one number; no date or month. The first that fits in
     SUBJECT_MAX_CHARS of: the agency's full name, its short name (text.yaml subject_agency_short), the short name
     without "obligations"; else that last one with the agency name cut at a word, so the number stays. With no
     lead: the topic name and subject_no_lead."""
+    top = lead_award(f)
+    if top is not None:
+        prod, a = top
+        words = {"topic": TOPIC, "amount": money(a["amount"]), "w": TEXT["award_noun"][prod]}
+        recipient = title_case(a["recipient"])
+        s = t("subject_award", recipient=recipient, **words)
+        if len(s) > SUBJECT_MAX_CHARS:      # first drop a closing legal form ("Corporation"), then cut at a word
+            recipient = re.sub(r"[, ]+(?:Corporation|Corp\.?|Incorporated|Inc\.?|LLC|L\.L\.C\.|Company|Co\.)$", "", recipient)
+            s = t("subject_award", recipient=recipient, **words)
+        if len(s) > SUBJECT_MAX_CHARS:
+            room = SUBJECT_MAX_CHARS - (len(s) - len(recipient))
+            s = t("subject_award", recipient=shorten(recipient, max(room, 2)), **words)
+        return s
     pick = lead_pick(f)
     if pick is None:
         return t("subject_no_lead", topic=TOPIC)
@@ -196,6 +249,20 @@ def lead_pick(f: dict) -> tuple | None:
 
 
 def lead(f: dict) -> str:
+    """The largest new award, in plain words (lead_award). With no new award in the data, the old opening: the largest
+    dollar change from the previous release (swing_lead)."""
+    top = lead_award(f)
+    if top is None:
+        return swing_lead(f)
+    prod, a = top
+    key = "lead_award" if f.get("prev_datestamp") else "lead_award_first"
+    return t(key, month=releases.month_name(f["datestamp"]), amount=money(a["amount"]), w=TEXT["award_noun"][prod],
+             recipient=title_case(a["recipient"]), url=a["url"], agency=the(a["agency"]), sub=_sub(a),
+             date=date_label(a["action_date"]), prev_month=releases.month_name(f["prev_datestamp"]),
+             about=about(a, prod))
+
+
+def swing_lead(f: dict) -> str:
     """The largest dollar change, with one number: the change itself."""
     m, pm = releases.month_label(f["datestamp"]), releases.month_name(f["prev_datestamp"])
     if not f["comparable"]:
@@ -225,11 +292,24 @@ def _move(a: float, b: float, pm: str, kind: str = "dollars") -> str:
     return t("moved", direction=TEXT["up"] if d > 0 else TEXT["down"], amount=_fmt(abs(d), kind), prev_month=pm)
 
 
-def _award_line(x: dict) -> str:
-    sub = t("award_sub", sub=x["sub_agency"]) if x.get("sub_agency") and x["sub_agency"] != x["agency"] else ""
-    what = t("award_what", what=what_label(x["what"])) if x.get("what") else ""
-    return t("award_line", recipient=title_case(x["recipient"]), url=x["url"], amount=money(x["amount"]), agency=the(x["agency"]),
-             sub=sub, id=x["id"], what=what)
+def _sub(x: dict) -> str:
+    return t("award_sub", sub=x["sub_agency"]) if x.get("sub_agency") and x["sub_agency"] != x["agency"] else ""
+
+
+def _award_line(x: dict, prod: str) -> str:
+    return t("award_line", recipient=title_case(x["recipient"]), url=x["url"], amount=money(x["amount"]),
+             agency=the(x["agency"]), sub=_sub(x), id=x["id"], about=about(x, prod))
+
+
+def lead_award(f: dict) -> tuple[str, dict] | None:
+    """(product, award) of the largest new award of the release, contract or assistance (the first of the two on a tie).
+    None when neither product has a new award. Not a month-to-month change: those swing with the fiscal year."""
+    best = None
+    for prod in ("contracts", "assistance"):
+        for a in (f["cur"][prod].get("top_awards") or [])[:1]:
+            if best is None or a["amount"] > best[1]["amount"]:
+                best = (prod, a)
+    return best
 
 
 def bullets(f: dict) -> list[str]:
@@ -242,6 +322,10 @@ def bullets(f: dict) -> list[str]:
     said = pick[3] if pick else None
     lead_diff = pick[1] - pick[2] if pick else None
     out: list[str] = []
+    if pick:
+        ph, a, b, _ = pick
+        out.append(t("swing", measure=ph, direction=TEXT["up"] if a > b else TEXT["down"], diff=money(abs(a - b)),
+                     prev_month=pm, yearend=year_end_note(f)))
     for prod in ("contracts", "assistance"):
         x = c[prod]
         move = t("bullet_move", move=_move(x["net"], p[prod]["net"], pm)) if comp and said != ("net", prod) else ""
@@ -256,7 +340,12 @@ def bullets(f: dict) -> list[str]:
         # facts.TOP_AWARDS cuts the list: say how many and how many more (Abigail, 2026-12-01: no silent cuts)
         head = (t("bullet_biggest_cut", k=n(len(top)), rest=n(x["n"] - len(top))) if x["n"] > len(top)
                 else t("bullet_biggest"))
-        top = (head + "\n" + "\n".join(f"    - {_award_line(a)}" for a in top)) if top else ""
+        lead = lead_award(f)
+        def line(a: dict) -> str:   # the top item's award is not described twice
+            if lead and lead[0] == prod and lead[1] is a:
+                return t("award_line_top", recipient=title_case(a["recipient"]), url=a["url"], amount=money(a["amount"]), id=a["id"])
+            return _award_line(a, prod)
+        top = (head + "\n" + "\n".join(f"    - {line(a)}" for a in top)) if top else ""
         out.append(t("bullet_new_awards", w=PRODUCT_WORDS[prod], n=n(x["n"]), move=move, amount=money(x["amount"]),
                      top=top))
     if comp:
@@ -306,7 +395,9 @@ def note(f: dict) -> str:
     out = t("note_new", date=date_label(releases.ds_date(ds).isoformat()), fys=fys,
             prev_date=date_label(releases.ds_date(pds).isoformat()), months=span)
     if f["comparable"]:
-        out += t("note_comparison", prev_month=releases.month_name(pds)) + year_end_note(f)
+        out += t("note_comparison", prev_month=releases.month_name(pds))
+        if lead_pick(f) is None:       # with a biggest-change item, the caveat is beside it (bullets)
+            out += year_end_note(f)
     out += duplicate_note(f)
     gone =[(prod, f["cur"][prod]["removed"]) for prod in ("contracts", "assistance")]
     gone = [(prod, g) for prod, g in gone if g["n"] >= 1000 or abs(g["net"]) >= 1e9]
@@ -354,11 +445,13 @@ def files_line(f: dict) -> str:
 
 
 def body(f: dict) -> str:
-    """2026-11-30: "## Top item" heads the one biggest change (lead_pick) and nothing else; the other changes go under
-    their own heading. With no top item (nothing comparable, or nothing moved $1 billion) the opening line stands
-    alone, with no heading over it or the list."""
-    top = lead_pick(f) is not None
-    out = ([f"## {t('heading_top')}", "", lead(f), "", f"## {t('heading_rest')}", ""] if top else [lead(f), ""])
+    """2026-12-04: "## Top item" heads the largest new award (lead_award); the biggest change from the previous release
+    (lead_pick) is the first item under "Also in this release", with the year-end caveat beside it, and a short line
+    says what an award, an obligation and a release are. With no new award in the data, the old opening (the largest
+    change) heads the page when one moved $1 billion; with neither the opening line stands alone."""
+    heads = lead_award(f) is not None or lead_pick(f) is not None
+    out = ([f"## {t('heading_top')}", "", lead(f), "", t("terms"), "", f"## {t('heading_rest')}", ""] if heads
+           else [lead(f), "", t("terms"), ""])
     out += [f"- {b}" for b in bullets(f)] + [""]
     out += [f"*{note(f)}*", "", files_line(f), "", footer(how_url(SLUG), REPO, claude=False)]
     return "\n".join(out) + "\n"

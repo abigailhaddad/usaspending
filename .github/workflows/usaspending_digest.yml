@@ -19,6 +19,9 @@
 # Secrets: BUTTONDOWN_API_KEY (draft/send/example), PREVIEW_TO (a secret so the address stays out of this public
 # repo's logs).
 name: USAspending awards email
+# '[scheduled]' marks the run that counts as the scheduled one (the newsletter-cron Worker's dispatch, scheduled: true): the Worker's watchdog and topic-mail's missed-runs check count only marked runs, so a
+# manual test run doesn't hide a missed scheduled run.
+run-name: ${{ inputs.scheduled && format('{0} [scheduled]', github.workflow) || github.workflow }}
 
 on:
   workflow_dispatch:

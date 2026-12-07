@@ -1,72 +1,43 @@
-"""Offline tests for ETag change-detection + publish helpers (no network/creds)."""
+"""Offline tests for datestamp change-detection + publish helpers (no network/creds)."""
 from pathlib import Path
 
 from usaspending_archive.archive_index import ArchiveFile
 from usaspending_archive import manifest, publish
 
 
-def _f(product, fy, agency, etag, datestamp="20260506", kind="Full"):
+def _f(product, fy, agency, datestamp="20260506"):
     return ArchiveFile(
-        key=f"FY{fy}_{agency}_{product}_{kind}_{datestamp}.zip",
-        size=100, etag=etag, fiscal_year=fy, agency_code=agency,
-        award_type=product, kind=kind, datestamp=datestamp,
+        key=f"FY{fy}_{agency}_{product}_Full_{datestamp}.zip",
+        fiscal_year=fy, agency_code=agency, award_type=product, datestamp=datestamp,
     )
 
 
 def test_logical_id_and_parquet_key():
-    f = _f("Contracts", "2024", "097", "abc")
+    f = _f("Contracts", "2024", "097")
     assert manifest.logical_id(f) == "contracts/2024/097"
     assert manifest.parquet_key(f) == "contracts/fiscal_year=2024/agency=097/part.parquet"
 
 
-def test_changed_detects_new_and_modified_skips_unchanged():
+def test_changed_takes_new_and_older_copies_only():
     files = [
-        _f("Contracts", "2024", "097", "etag-A"),   # new
-        _f("Assistance", "2024", "012", "etag-B"),   # unchanged
-        _f("Contracts", "2023", "097", "etag-NEW"),  # etag changed
+        _f("Contracts", "2024", "097"),    # not in manifest
+        _f("Assistance", "2024", "012"),   # same datestamp
+        _f("Contracts", "2023", "097"),    # manifest copy is older
+        _f("Contracts", "2022", "097"),    # manifest copy is newer: never go backwards
     ]
     m = {
-        "assistance/2024/012": {"etag": "etag-B"},
-        "contracts/2023/097": {"etag": "etag-OLD"},
+        "assistance/2024/012": {"datestamp": "20260506"},
+        "contracts/2023/097": {"datestamp": "20260406"},
+        "contracts/2022/097": {"datestamp": "20260606"},
     }
     todo = {manifest.logical_id(f) for f in manifest.changed(files, m)}
     assert todo == {"contracts/2024/097", "contracts/2023/097"}
 
 
-def test_changed_only_latest_datestamp_and_full():
-    files = [
-        _f("Contracts", "2024", "097", "x", datestamp="20260506"),  # latest -> in
-        _f("Contracts", "2024", "097", "x", datestamp="20260406"),  # stale datestamp -> out
-        _f("Contracts", "2024", "097", "x", kind="Delta"),          # delta -> out
-    ]
-    todo = manifest.changed(files, {})
-    assert len(todo) == 1 and todo[0].datestamp == "20260506" and todo[0].kind == "Full"
-
-
-def test_changed_latest_datestamp_ignores_newer_delta():
-    # A Delta dated after the current Full cycle must not hide that cycle's Fulls.
-    files = [
-        _f("Contracts", "2026", "097", "new", datestamp="20261006"),
-        _f("Contracts", "2026", "097", "old", datestamp="20260906"),
-        _f("Contracts", "All", "097", "d", datestamp="20261015", kind="Delta"),
-    ]
-    todo = manifest.changed(files, {})
-    assert [(f.datestamp, f.kind) for f in todo] == [("20261006", "Full")]
-
-
-def test_changed_delta_kind_uses_delta_latest():
-    files = [
-        _f("Contracts", "All", "097", "d1", datestamp="20261015", kind="Delta"),
-        _f("Contracts", "2026", "097", "f", datestamp="20261020"),
-    ]
-    todo = manifest.changed(files, {}, kind="Delta")
-    assert [f.datestamp for f in todo] == ["20261015"]
-
-
 def test_record_roundtrip(tmp_path):
     m = {}
-    f = _f("Contracts", "2024", "097", "etag-A")
-    manifest.record(m, f, rows=42, parquet_bytes=999, updated_at="2026-05-30T00:00:00Z")
+    f = _f("Contracts", "2024", "097")
+    manifest.record(m, f, etag="etag-A", rows=42, parquet_bytes=999, updated_at="2026-05-30T00:00:00Z")
     p = tmp_path / "manifest.json"
     manifest.save(p, m)
     back = manifest.load(p)
@@ -82,11 +53,3 @@ def test_iter_tree_keys(tmp_path):
     p.write_bytes(b"x")
     files = publish.iter_tree(tmp_path)
     assert files == [(p, "contracts/fiscal_year=2024/agency=097/part.parquet")]
-
-
-def test_archive_latest_datestamp_by_kind():
-    from usaspending_archive.archive_index import latest_datestamp
-    files = [_f("Contracts", "2026", "097", "f", datestamp="20261006"),
-             _f("Contracts", "All", "097", "d", datestamp="20261015", kind="Delta")]
-    assert latest_datestamp(files) == "20261015"
-    assert latest_datestamp(files, kind="Full") == "20261006"

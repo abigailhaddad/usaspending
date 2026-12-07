@@ -13,7 +13,7 @@ A pipeline that mirrors USAspending's Award Data Archive (prime contract and fin
 
 ## How it works
 
-- Refresh: [.github/workflows/refresh.yml](.github/workflows/refresh.yml) runs [usaspending_archive/backfill.py](usaspending_archive/backfill.py), which converts and uploads files whose ETag changed ([metadata/manifest.json](metadata/manifest.json))
+- Refresh: [.github/workflows/refresh.yml](.github/workflows/refresh.yml) runs [usaspending_archive/backfill.py](usaspending_archive/backfill.py), which takes the file list from the USAspending API and converts and uploads files with a newer datestamp ([metadata/manifest.json](metadata/manifest.json))
 - Serve layer: [.github/workflows/rebuild.yml](.github/workflows/rebuild.yml) runs [usaspending_archive/compact_serve.py](usaspending_archive/compact_serve.py)
 - Reference tables: [.github/workflows/refresh_reference.yml](.github/workflows/refresh_reference.yml) runs [usaspending_archive/reference_data.py](usaspending_archive/reference_data.py)
 - Dataset card: [usaspending_archive/dataset_card.py](usaspending_archive/dataset_card.py)

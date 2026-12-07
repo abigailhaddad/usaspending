@@ -1,7 +1,7 @@
 """Backfill / refresh the HF dataset from the archive — resumable, chain-on-block.
 
-For each (product, FY, agency) Full file whose ETag is new or changed vs the
-manifest: download -> convert to typed parquet -> upload to HF at the stable
+For each (product, FY, agency) Full file that is new or newer than the
+manifest's copy: download -> convert to typed parquet -> upload to HF at the stable
 partition key -> record in the manifest. The manifest is saved after every file,
 so a chained run (fresh runner IP) resumes exactly where this one stopped.
 
@@ -24,9 +24,9 @@ from pathlib import Path
 import duckdb
 
 from . import manifest
-from .archive_index import list_archive
+from .archive_index import FIRST_ARCHIVE_FY, PRODUCTS, ArchiveFile, current_fy, full_file_name, list_archive
 from .convert import csv_to_parquet
-from .fetch import IP_BLOCKED, NOT_FOUND, download_zip, extract_csvs
+from .fetch import FORBIDDEN, IP_BLOCKED, NOT_FOUND, download_zip, extract_csvs
 from .publish import publish_to_hf
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,8 +34,6 @@ MANIFEST = ROOT / "metadata" / "manifest.json"
 HF_REPO = os.environ.get("HF_REPO", "abigailhaddad/usaspending-bulk-awards")
 
 
-# The archive's first fiscal year (the bucket lists FY2007 onward).
-FIRST_ARCHIVE_FY = 2007
 # Every cycle re-ingests the current FY and this many prior FYs ...
 RECENT_PRIOR_FYS = 2
 # ... plus this many older FYs, rotating by calendar month (the source publishes
@@ -54,12 +52,12 @@ def _default_fiscal_years(now: datetime.datetime | None = None) -> set[str]:
     and $1.85M more obligations; FY2025 agency 020 assistance had 2 fewer rows and
     $259K less. Older years change too (FY2023 agency 020 assistance +$8.7M; rows
     last modified Oct 2026 in FY2019/2021/2022 samples), so a recent-only window
-    lets every year past it freeze at whatever cycle last touched it. ETags can't
-    narrow this: the source re-zips every file each cycle, so every ETag changes
-    (even a 1,025-byte zero-row file) whether or not the rows did.
+    lets every year past it freeze at whatever cycle last touched it. File
+    metadata can't narrow this: the source re-zips every file each cycle (even a
+    1,025-byte zero-row file) whether or not the rows changed.
     """
     now = now or datetime.datetime.now(datetime.timezone.utc)
-    fy = now.year + 1 if now.month >= 10 else now.year
+    fy = current_fy(now)
     window = {fy - k for k in range(RECENT_PRIOR_FYS + 1)}
     older = list(range(FIRST_ARCHIVE_FY, fy - RECENT_PRIOR_FYS))
     if older and ROTATING_OLDER_FYS > 0:
@@ -93,7 +91,7 @@ def main() -> int:
         return 0
 
     # Blank -> the default window; 'all' -> no filter. Bounding here keeps one
-    # cycle's re-ingest to ~5 of the ~21 fiscal years (every ETag changes each
+    # cycle's re-ingest to ~5 of the ~21 fiscal years (every file is new each
     # cycle, so without a bound every run would re-ingest the whole catalog).
     if args.fiscal_years and args.fiscal_years.strip().lower() == "all":
         fy_filter = None
@@ -109,18 +107,20 @@ def main() -> int:
     api.create_repo(HF_REPO, repo_type="dataset", exist_ok=True, private=True)
 
     m = manifest.load(MANIFEST)
-    files = list_archive()
+    files = list_archive(fy_filter, products=[args.product] if args.product else PRODUCTS)
+    # An agency we have published before but the API no longer names would
+    # otherwise just stop being refreshed.
+    listed = {x.agency_code for x in files}
+    dropped = sorted({k.split("/")[2] for k in m} - listed)
+    if dropped:
+        print(f"MISSING_FILES: agencies in the manifest but not in the API's list: {', '.join(dropped)}")
     todo = manifest.changed(files, m)
     if args.agency:
         todo = [f for f in todo if f.agency_code == args.agency]
-    if args.product:
-        todo = [f for f in todo if f.award_type == args.product]
-    if fy_filter:
-        todo = [f for f in todo if f.fiscal_year in fy_filter]
     # newest fiscal years first — recent spending is what most analyses want
     todo.sort(key=lambda f: f.fiscal_year, reverse=True)
     total_todo = len(todo)
-    # NOT_FOUND files never get staged, so they must not eat the --max-files slice
+    # Missing files never get staged, so they must not eat the --max-files slice
     # (else the same dead files fill every run's slice and nothing progresses); the
     # loop below stops once max_files files are staged instead.
     print(f"{total_todo} changed files; processing up to {min(total_todo, args.max_files)} this run; HF repo {HF_REPO}")
@@ -128,7 +128,7 @@ def main() -> int:
     con = duckdb.connect()
     done = 0
     blocked = False
-    not_found = 0
+    missing: list[str] = []
     error: Exception | None = None
     # Download + convert a batch locally, then push it as ONE HF commit. HF rate-limits
     # commits (429), so one-commit-per-file does NOT scale — one commit per run does.
@@ -138,34 +138,37 @@ def main() -> int:
     try:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            staged: list[tuple[Path, str, object, dict]] = []  # (parquet, key, file, info)
+            staged: list[tuple[Path, str, object, dict, str]] = []  # (parquet, key, file, info, etag)
             for f in todo:
                 if len(staged) >= args.max_files:
                     break
-                zp = download_zip(f.url)
-                if isinstance(zp, str):
-                    print(f"{f.key}  -> {zp}")
-                    if zp == IP_BLOCKED:
+                got = download_zip(f.url)
+                if got == FORBIDDEN:
+                    got = _explain_403(f)
+                if isinstance(got, str):
+                    print(f"{f.key}  -> {got}")
+                    if got == IP_BLOCKED:
                         blocked = True
                         break
-                    if zp == NOT_FOUND:
-                        not_found += 1
+                    if got == NOT_FOUND:
+                        missing.append(f.key)
                     continue
+                zp, etag = got
                 csvs = extract_csvs(zp, tmp / manifest.logical_id(f).replace("/", "_"))
                 parquet = tmp / (manifest.logical_id(f).replace("/", "_") + ".parquet")
                 info = csv_to_parquet(csvs, parquet, con)
-                staged.append((parquet, manifest.parquet_key(f), f, info))
+                staged.append((parquet, manifest.parquet_key(f), f, info, etag))
                 print(f"{manifest.parquet_key(f):55s} {info['rows']:>9,} rows  {info['bytes']/1e6:6.1f}MB")
                 zp.unlink(missing_ok=True)
                 for c in csvs:
                     c.unlink(missing_ok=True)
 
             if staged:
-                publish_to_hf([(p, k) for p, k, _, _ in staged], HF_REPO,
+                publish_to_hf([(p, k) for p, k, _, _, _ in staged], HF_REPO,
                               batch_size=len(staged))  # single commit for the whole run
                 now = datetime.datetime.now(datetime.timezone.utc).isoformat()
-                for _, _, f, info in staged:
-                    manifest.record(m, f, rows=info["rows"], parquet_bytes=info["bytes"],
+                for _, _, f, info, etag in staged:
+                    manifest.record(m, f, etag=etag, rows=info["rows"], parquet_bytes=info["bytes"],
                                     updated_at=now)
                 manifest.save(MANIFEST, m)
                 done = len(staged)
@@ -173,14 +176,22 @@ def main() -> int:
         error = exc
         print(f"ERROR (progress through last commit is saved): {exc}")
 
-    # NOT_FOUND files (listed but 404) stay in `changed` forever; counting them as
-    # remaining made every run print CHAIN_NEEDED and re-dispatch endlessly.
-    remaining = total_todo - done - not_found
+    # Missing files stay in `changed` forever; counting them as remaining made
+    # every run print CHAIN_NEEDED and re-dispatch endlessly. refresh.yml fails
+    # the run on MISSING_FILES once the drain is over.
+    remaining = total_todo - done - len(missing)
     print(f"\nprocessed {done}, {remaining} changed files remain")
-    if not_found:
-        print(f"{not_found} listed files returned NOT_FOUND (not counted as remaining)")
+    if missing:
+        print(f"MISSING_FILES: {len(missing)} expected files are not there (not counted as remaining): "
+              f"{', '.join(missing[:20])}")
     return _chain_decision(blocked=blocked, error=error, done=done, remaining=remaining,
                            stalled_hops=args.stalled_hops, max_stalled_hops=args.max_stalled_hops)
+
+
+def _explain_403(f: ArchiveFile) -> str:
+    """The API names this exact file -> we are being refused (IP_BLOCKED, chain to a
+    fresh runner). It names another file or none -> ours isn't there (NOT_FOUND)."""
+    return IP_BLOCKED if full_file_name(f.award_type, f.fiscal_year, f.agency_id) == f.key else NOT_FOUND
 
 
 # 2026-11-10 (ported from the unmerged 2026-10-23 PR #2): an IP block chains for a

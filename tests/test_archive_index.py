@@ -1,0 +1,37 @@
+"""2026-12-07: the file list comes from the API (offline: the API is faked)."""
+import pytest
+
+from usaspending_archive import archive_index as ai
+
+
+def _fake(monkeypatch, names):
+    def post(endpoint, body):
+        if endpoint == "list_agencies/":
+            return {"agencies": {"cfo_agencies": [{"toptier_code": "097", "toptier_agency_id": 126}]}}
+        name = names.get((body["type"], body["fiscal_year"]))
+        extra = [{"file_name": f"FY(All)_All_{body['type'].title()}_Delta_20991231.zip"}]
+        return {"monthly_files": ([{"file_name": name}] if name else []) + extra}
+    monkeypatch.setattr(ai, "_post", post)
+    monkeypatch.setattr(ai, "current_fy", lambda now=None: 2027)
+
+
+def test_builds_one_file_per_agency_from_the_all_file(monkeypatch):
+    _fake(monkeypatch, {("contracts", 2026): "FY2026_All_Contracts_Full_20261106.zip"})
+    files = ai.list_archive({"2026"}, products=["Contracts"])
+    assert [(f.key, f.agency_id) for f in files] == [
+        ("FY2026_097_Contracts_Full_20261106.zip", 126),
+        ("FY2026_All_Contracts_Full_20261106.zip", "all"),
+    ]
+
+
+def test_unpublished_current_year_is_skipped_but_an_older_gap_raises(monkeypatch):
+    _fake(monkeypatch, {})
+    assert ai.list_archive({"2027"}, products=["Contracts"]) == []
+    with pytest.raises(RuntimeError, match="no Contracts Full file for FY2026"):
+        ai.list_archive({"2026"}, products=["Contracts"])
+
+
+def test_unexpected_file_name_raises(monkeypatch):
+    _fake(monkeypatch, {("contracts", 2026): "FY2026_All_Contracts_Full_v2.zip"})
+    with pytest.raises(RuntimeError, match="unexpected archive file name"):
+        ai.list_archive({"2026"}, products=["Contracts"])

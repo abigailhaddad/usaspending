@@ -26,11 +26,11 @@ a file the server refuses. Only Full files are listed.
 from __future__ import annotations
 
 import datetime
+import json
 import time
+import urllib.request
 from collections import Counter
 from dataclasses import dataclass
-
-import requests
 
 ARCHIVE_BASE = "https://files.usaspending.gov/award_data_archive/"
 API_BASE = "https://api.usaspending.gov/api/v2/bulk_download/"
@@ -61,13 +61,19 @@ def current_fy(now: datetime.datetime | None = None) -> int:
 
 
 def _post(endpoint: str, body: dict, timeout: int = 90, retries: int = 5) -> dict:
-    """POST to the API, retrying with backoff (it does time out now and then)."""
+    """POST to the API, retrying with backoff (it does time out now and then).
+
+    Standard library only: manifest.py imports this module, and rebuild.yml's
+    compact jobs install just duckdb and huggingface_hub (a `requests` import
+    here failed all of them on 2026-12-07).
+    """
     for attempt in range(retries):
         try:
-            r = requests.post(API_BASE + endpoint, json=body, timeout=timeout)
-            r.raise_for_status()
-            return r.json()
-        except (requests.exceptions.RequestException, ValueError):
+            req = urllib.request.Request(API_BASE + endpoint, data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.load(r)
+        except (OSError, ValueError):
             if attempt == retries - 1:
                 raise
             time.sleep(min(5 * 2 ** attempt, 60))

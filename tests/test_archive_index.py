@@ -1,4 +1,8 @@
 """2026-12-07: the file list comes from the API (offline: the API is faked)."""
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from usaspending_archive import archive_index as ai
@@ -35,3 +39,11 @@ def test_unexpected_file_name_raises(monkeypatch):
     _fake(monkeypatch, {("contracts", 2026): "FY2026_All_Contracts_Full_v2.zip"})
     with pytest.raises(RuntimeError, match="unexpected archive file name"):
         ai.list_archive({"2026"}, products=["Contracts"])
+
+
+def test_manifest_imports_without_third_party_packages():
+    """rebuild.yml's compact jobs import manifest with only duckdb and
+    huggingface_hub installed. -S leaves site-packages off the path."""
+    root = Path(__file__).resolve().parent.parent
+    subprocess.run([sys.executable, "-S", "-c", "import usaspending_archive.manifest"],
+                   cwd=root, check=True)

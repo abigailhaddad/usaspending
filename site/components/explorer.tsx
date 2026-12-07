@@ -592,7 +592,7 @@ function Section({ q, intro, stat, children }: {
           <div className="text-4xl font-bold tracking-tight text-primary tabular-nums sm:text-5xl">{stat.value}</div>
           <div className="mt-1 text-base text-muted-foreground">{stat.label}</div>
           <div className="mt-2 text-xs font-medium text-muted-foreground">
-            Source: <a className="underline hover:text-foreground" href="https://files.usaspending.gov/award_data_archive/" target="_blank" rel="noreferrer">USAspending Award Data Archive</a>
+            Source: <a className="underline hover:text-foreground" href="https://www.usaspending.gov/download_center/award_data_archive" target="_blank" rel="noreferrer">USAspending Award Data Archive</a>
           </div>
         </div>
       )}

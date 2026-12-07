@@ -81,7 +81,7 @@ size_categories:
 # USAspending bulk awards — contracts & assistance
 
 Clean, partitioned, query-ready Parquet mirror of the public
-[USAspending Award Data Archive](https://files.usaspending.gov/award_data_archive/)
+[USAspending Award Data Archive](https://www.usaspending.gov/download_center/award_data_archive)
 (prime contract and financial-assistance transactions, {FY_RANGE}, all agencies).
 
 The source publishes ~4,700 ZIP/CSV files (one per product × fiscal year × agency, plus an all-agency file per product × year) (~830 GB uncompressed). This

@@ -44,7 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="mx-auto max-w-7xl px-6 py-6 flex flex-wrap gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <span>
               Source:{" "}
-              <a className="underline hover:text-foreground" href="https://files.usaspending.gov/award_data_archive/" target="_blank" rel="noreferrer">USAspending Award Data Archive</a>{" "}
+              <a className="underline hover:text-foreground" href="https://www.usaspending.gov/download_center/award_data_archive" target="_blank" rel="noreferrer">USAspending Award Data Archive</a>{" "}
               (public domain), FY2007–2026.
             </span>
             <span>

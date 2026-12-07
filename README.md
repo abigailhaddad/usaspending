@@ -5,7 +5,7 @@ A pipeline that mirrors USAspending's Award Data Archive (prime contract and fin
 ## Links
 
 - Dataset: [huggingface.co/datasets/abigailhaddad/usaspending-bulk-awards](https://huggingface.co/datasets/abigailhaddad/usaspending-bulk-awards); its card has the sizes, years and columns
-- Source: [USAspending Award Data Archive](https://files.usaspending.gov/award_data_archive/)
+- Source: [USAspending Award Data Archive](https://www.usaspending.gov/download_center/award_data_archive)
 - Newsletter topic and past editions: [data-stories.abigailhaddad.com/usaspending/](https://data-stories.abigailhaddad.com/usaspending/)
 - How the email is made: [data-stories.abigailhaddad.com/usaspending/#how](https://data-stories.abigailhaddad.com/usaspending/#how)
 - Sign up: [data-stories.abigailhaddad.com/#subscribe](https://data-stories.abigailhaddad.com/#subscribe)

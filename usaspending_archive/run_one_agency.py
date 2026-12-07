@@ -31,12 +31,10 @@ def main() -> None:
     args = ap.parse_args()
 
     print("listing archive...")
-    files = list_archive()
-    ds = latest_datestamp(files, kind="Full")  # Delta dates can run ahead of Full
     products = [args.product] if args.product else ["Contracts", "Assistance"]
-    todo = [f for f in files
-            if f.agency_code == args.agency and f.kind == "Full"
-            and f.datestamp == ds and f.award_type in products]
+    files = list_archive(products=products)
+    ds = latest_datestamp(files)
+    todo = [f for f in files if f.agency_code == args.agency and f.datestamp == ds]
     todo.sort(key=lambda f: (f.award_type, f.fiscal_year))
     if not todo:
         print(f"no Full files for agency {args.agency} at datestamp {ds}")
@@ -51,15 +49,16 @@ def main() -> None:
     for f in todo:
         ts = time.time()
         time.sleep(1.0)  # be polite to the CDN
-        zp = download_zip(f.url)
-        if isinstance(zp, str):
-            print(f"{f.key:52s}  -> {zp}")
-            if zp == "IP_BLOCKED":
+        got = download_zip(f.url)
+        if isinstance(got, str):
+            print(f"{f.key:52s}  -> {got}")
+            if got == "IP_BLOCKED":
                 # CDN locked this IP out; stop and let a chained run (fresh IP) continue.
                 print("  IP blocked — stopping run (a fresh chained run picks up here)")
                 blocked = True
                 break
             continue
+        zp = got.path
         csvs = extract_csvs(zp, tmp / f.key.replace(".zip", ""))
         csv_bytes = sum(c.stat().st_size for c in csvs)
         # stable name (no datestamp) so refreshes overwrite — latest-only; datestamp lives in the manifest

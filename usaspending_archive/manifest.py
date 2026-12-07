@@ -1,9 +1,10 @@
-"""ETag-based change detection.
+"""Datestamp-based change detection.
 
-The archive re-publishes every Full file each cycle under a new datestamp, but
-most old-FY files are byte-identical. The S3 listing exposes an ETag (MD5) per
-key, so we only re-process a (product, FY, agency) when its ETag changes — the
-manifest is the record of "what we've already published, and from which ETag."
+The archive re-publishes every file each cycle under a new datestamp, so the
+manifest -- "what we've already published, and from which file" -- only needs
+the datestamp: re-process a (product, FY, agency) when the archive's is newer.
+Until 2026-12-07 this compared ETags from the bucket listing, which now returns
+403; the ETag recorded here is the one sent with the download.
 
 Manifest shape (metadata/manifest.json):
 
@@ -18,7 +19,7 @@ Manifest shape (metadata/manifest.json):
     }
 
 Modeled on opm/opm_pipeline/manifest.py. Latest-only: one entry per logical id,
-overwritten on change (no per-month history; the etag/datestamp is the audit trail).
+overwritten on change (no per-month history; the datestamp/etag is the audit trail).
 """
 from __future__ import annotations
 
@@ -48,30 +49,16 @@ def save(path: Path, manifest: dict) -> None:
     path.write_text(json.dumps(manifest, indent=2, sort_keys=True))
 
 
-def changed(files: list[ArchiveFile], manifest: dict, kind: str = "Full") -> list[ArchiveFile]:
-    """Files that are new or whose ETag differs from the manifest (newest datestamp only).
-
-    "Newest" is computed over files of `kind` only. It used to be the max across
-    every kind, so a Delta published on a later date than the current Full cycle
-    made `latest` a date no Full file carries -- every Full file then failed the
-    datestamp test, this returned [], and the daily refresh reported "0 changed
-    files" (green) while the mirror sat a whole cycle behind.
-    """
-    latest = max((f.datestamp for f in files if f.kind == kind), default="")
-    todo: list[ArchiveFile] = []
-    for f in files:
-        if f.kind != kind or f.datestamp != latest:
-            continue
-        prev = manifest.get(logical_id(f))
-        if prev is None or prev.get("etag") != f.etag:
-            todo.append(f)
-    return todo
+def changed(files: list[ArchiveFile], manifest: dict) -> list[ArchiveFile]:
+    """Files that are new, or newer than the copy the manifest records."""
+    return [f for f in files
+            if (manifest.get(logical_id(f)) or {}).get("datestamp", "") < f.datestamp]
 
 
-def record(manifest: dict, f: ArchiveFile, *, rows: int, parquet_bytes: int, updated_at: str) -> None:
+def record(manifest: dict, f: ArchiveFile, *, etag: str, rows: int, parquet_bytes: int, updated_at: str) -> None:
     """Upsert a manifest entry after a (product, FY, agency) has been published."""
     manifest[logical_id(f)] = {
-        "etag": f.etag,
+        "etag": etag,
         "datestamp": f.datestamp,
         "rows": rows,
         "parquet_bytes": parquet_bytes,

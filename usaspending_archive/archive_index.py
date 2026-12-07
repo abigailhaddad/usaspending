@@ -1,8 +1,7 @@
 """List the USAspending Award Data Archive.
 
-The archive is an S3 bucket (`dti-usaspending-monthly-downloads`) exposed at
-https://files.usaspending.gov/award_data_archive/ . It publishes four products,
-one file per agency:
+The archive (https://files.usaspending.gov/award_data_archive/) holds one zip per
+product, agency and fiscal year:
 
     {Contracts,Assistance}_Full   per agency x fiscal year   (full snapshot)
     {Contracts,Assistance}_Delta  FY(All) x agency           (monthly changes)
@@ -10,126 +9,125 @@ one file per agency:
 There are NO subaward or account (File A/B/C) files here. Those come only from
 the Custom Bulk Download API.
 
-Ported from pull_usaspending/pull_usaspending/scan.py, generalized to all four
-products and to full pagination (the bucket lists 1000 keys/page).
+2026-12-07: the S3 bucket listing at that URL began returning 403 on 12-06. The
+files themselves still download. The list now comes from the API:
+
+  * bulk_download/list_monthly_files with agency "all" gives the cycle datestamp
+    of one (product, fiscal year);
+  * bulk_download/list_agencies gives the agency codes;
+  * file names are FY{fy}_{code}_{product}_Full_{datestamp}.zip.
+
+Checked 2026-12-07 against 452 per-agency API answers (contracts FY2026 and
+FY2024, assistance FY2026 and FY2008): each had one Full file, named that way,
+with the same datestamp as every other agency in its (product, year). The API
+takes ~2s a call, so we don't ask per agency up front; backfill asks only about
+a file the server refuses. Only Full files are listed.
 """
 from __future__ import annotations
 
-import json
-import re
+import datetime
 import time
-import urllib.parse
-import urllib.request
-import xml.etree.ElementTree as ET
-from collections import defaultdict
-from dataclasses import asdict, dataclass
-from pathlib import Path
+from collections import Counter
+from dataclasses import dataclass
+
+import requests
 
 ARCHIVE_BASE = "https://files.usaspending.gov/award_data_archive/"
-_NS = "{http://s3.amazonaws.com/doc/2006-03-01/}"
-
-# FY{year|(All)}_{agencycode}_{Contracts|Assistance}_{Full|Delta}_{YYYYMMDD}.zip
-_KEY_RE = re.compile(
-    r"^FY\(?(?P<fy>\d{4}|All)\)?_(?P<agency>[^_]+)_"
-    r"(?P<award>Contracts|Assistance)_(?P<kind>Full|Delta)_(?P<date>\d{8})\.zip$"
-)
+API_BASE = "https://api.usaspending.gov/api/v2/bulk_download/"
+PRODUCTS = ("Contracts", "Assistance")
+# The archive's first fiscal year.
+FIRST_ARCHIVE_FY = 2007
 
 
 @dataclass(frozen=True)
 class ArchiveFile:
     key: str
-    size: int
-    etag: str          # S3 MD5 (quoted) — the change-detection key
-    fiscal_year: str   # "2024" or "All"
-    agency_code: str
+    fiscal_year: str   # "2024"
+    agency_code: str   # "097", or "All"
     award_type: str    # "Contracts" | "Assistance"
-    kind: str          # "Full" | "Delta"
     datestamp: str     # "YYYYMMDD"
+    agency_id: int | str = "all"   # what the API calls this agency
+    kind: str = "Full"
 
     @property
     def url(self) -> str:
         return ARCHIVE_BASE + self.key
 
 
-_CACHE = Path(__file__).resolve().parent.parent / "scratch" / "archive_index.json"
+def current_fy(now: datetime.datetime | None = None) -> int:
+    """Federal fiscal year: October 1 starts the next year's."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    return now.year + 1 if now.month >= 10 else now.year
 
 
-def _get(url: str, timeout: int, retries: int = 6) -> bytes:
-    """Fetch a URL, retrying with backoff (the CDN throttles bursts)."""
+def _post(endpoint: str, body: dict, timeout: int = 90, retries: int = 5) -> dict:
+    """POST to the API, retrying with backoff (it does time out now and then)."""
     for attempt in range(retries):
         try:
-            return urllib.request.urlopen(url, timeout=timeout).read()
-        except Exception:
+            r = requests.post(API_BASE + endpoint, json=body, timeout=timeout)
+            r.raise_for_status()
+            return r.json()
+        except (requests.exceptions.RequestException, ValueError):
             if attempt == retries - 1:
                 raise
-            time.sleep(min(5 * 2 ** attempt, 120))
+            time.sleep(min(5 * 2 ** attempt, 60))
 
 
-def list_archive(timeout: int = 60, use_cache: bool = True) -> list[ArchiveFile]:
-    """Paginate the full bucket listing and return every parseable archive file.
-
-    Caches the parsed listing to scratch/archive_index.json so repeated runs don't
-    re-hit (and re-trip) the throttle. Pass use_cache=False to force a refresh.
-    """
-    if use_cache and _CACHE.exists():
-        return [ArchiveFile(**d) for d in json.loads(_CACHE.read_text())]
-    out: list[ArchiveFile] = []
-    marker = ""
-    while True:
-        url = ARCHIVE_BASE + ("?marker=" + urllib.parse.quote(marker) if marker else "")
-        root = ET.fromstring(_get(url, timeout))
-        contents = root.findall(_NS + "Contents")
-        if not contents:
-            break
-        for c in contents:
-            key = c.find(_NS + "Key").text
-            m = _KEY_RE.match(key)
-            if not m:
-                continue
-            out.append(ArchiveFile(
-                key=key,
-                size=int(c.find(_NS + "Size").text),
-                etag=(c.find(_NS + "ETag").text or "").strip('"'),
-                fiscal_year=m.group("fy"),
-                agency_code=m.group("agency"),
-                award_type=m.group("award"),
-                kind=m.group("kind"),
-                datestamp=m.group("date"),
-            ))
-        if (root.find(_NS + "IsTruncated").text or "false") != "true":
-            break
-        marker = contents[-1].find(_NS + "Key").text
-    _CACHE.parent.mkdir(parents=True, exist_ok=True)
-    _CACHE.write_text(json.dumps([asdict(f) for f in out]))
+def agencies() -> dict[str, int | str]:
+    """Archive agency code -> API agency id, plus the all-agency file."""
+    groups = _post("list_agencies/", {"type": "award_agencies"})["agencies"]
+    out: dict[str, int | str] = {a["toptier_code"]: a["toptier_agency_id"]
+                                 for g in groups.values() for a in g}
+    if not out:
+        raise RuntimeError("list_agencies returned no agencies")
+    out["All"] = "all"
     return out
 
 
-def latest_datestamp(files: list[ArchiveFile], kind: str | None = None) -> str:
-    """Most recent datestamp present in the archive, optionally for one kind only.
+def full_file_name(product: str, fy: str | int, agency_id: int | str = "all") -> str | None:
+    """The Full file the API lists for one (product, year, agency); None if it lists none."""
+    body = {"agency": agency_id, "fiscal_year": int(fy), "type": product.lower()}
+    names = [f["file_name"] for f in _post("list_monthly_files/", body)["monthly_files"]
+             if f"_{product}_Full_" in f["file_name"]]
+    if len(names) > 1:
+        raise RuntimeError(f"API lists {len(names)} Full files for {body}: {names}")
+    return names[0] if names else None
 
-    Pass kind="Full" for "the current Full publish cycle": Deltas can carry a later
-    datestamp than the newest Full files, and matching Full files against an
-    all-kinds max finds none (the same bug fixed in manifest.changed, 2026-10-23).
+
+def list_archive(fiscal_years=None, products=PRODUCTS) -> list[ArchiveFile]:
+    """Every Full file of the current cycle for the given fiscal years (None = all).
+
+    The current fiscal year may have no file yet (early October); any other year
+    without one is an error.
     """
-    return max(f.datestamp for f in files if kind is None or f.kind == kind)
+    newest = current_fy()
+    years = sorted({int(y) for y in fiscal_years} if fiscal_years
+                   else set(range(FIRST_ARCHIVE_FY, newest + 1)))
+    codes = agencies()
+    out: list[ArchiveFile] = []
+    for product in products:
+        for fy in years:
+            name = full_file_name(product, fy)
+            if name is None:
+                if fy >= newest:
+                    print(f"no {product} FY{fy} file published yet")
+                    continue
+                raise RuntimeError(f"API lists no {product} Full file for FY{fy}")
+            stamp = name.removesuffix(".zip").rsplit("_", 1)[1]
+            if name != f"FY{fy}_All_{product}_Full_{stamp}.zip" or not (len(stamp) == 8 and stamp.isdigit()):
+                raise RuntimeError(f"unexpected archive file name from the API: {name}")
+            out.extend(ArchiveFile(key=f"FY{fy}_{code}_{product}_Full_{stamp}.zip",
+                                   fiscal_year=str(fy), agency_code=code,
+                                   award_type=product, datestamp=stamp, agency_id=agency_id)
+                       for code, agency_id in sorted(codes.items()))
+    return out
 
 
-def summarize(files: list[ArchiveFile]) -> None:
-    """Print a product/kind inventory table (files, size) for the live archive."""
-    by_prod: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
-    fys: set[str] = set()
-    for f in files:
-        rec = by_prod[(f.award_type, f.kind)]
-        rec[0] += 1
-        rec[1] += f.size
-        fys.add(f.fiscal_year)
-    print(f"{len(files)} keys, latest datestamp {latest_datestamp(files)}")
-    print(f"{'product':24s} {'files':>6s} {'GB':>9s}")
-    for (award, kind), (n, sz) in sorted(by_prod.items(), key=lambda x: -x[1][1]):
-        print(f"{award + '_' + kind:24s} {n:6d} {sz / 1e9:9.2f}")
-    print(f"{'TOTAL':24s} {len(files):6d} {sum(f.size for f in files) / 1e9:9.2f}")
-    print("FY range:", ", ".join(sorted(fys)))
+def latest_datestamp(files: list[ArchiveFile]) -> str:
+    return max(f.datestamp for f in files)
 
 
 if __name__ == "__main__":
-    summarize(list_archive())
+    for (product, fy, stamp), n in sorted(Counter(
+            (f.award_type, f.fiscal_year, f.datestamp) for f in list_archive()).items()):
+        print(f"{product:10s} FY{fy}  {stamp}  {n} files")

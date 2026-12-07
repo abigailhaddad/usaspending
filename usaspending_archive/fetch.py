@@ -11,16 +11,26 @@ import tempfile
 import time
 import zipfile
 from pathlib import Path
+from typing import NamedTuple
 
 import requests
 
 NOT_FOUND = "NOT_FOUND"
 IP_BLOCKED = "IP_BLOCKED"
 FAILED = "FAILED"
+# 2026-12-07: the server answers 403, not 404, for a name that doesn't exist, so
+# a 403 alone can't say whether the file is missing or we are being refused.
+FORBIDDEN = "FORBIDDEN"
 
 
-def download_zip(url: str, max_retries: int = 2) -> Path | str:
-    """Stream a zip to a temp file. Returns the temp path or a sentinel string.
+class Download(NamedTuple):
+    path: Path
+    etag: str
+
+
+
+def download_zip(url: str, max_retries: int = 2) -> Download | str:
+    """Stream a zip to a temp file. Returns a Download or a sentinel string.
 
     USAspending's CDN locks an IP out for an extended window after ~15–20 requests
     (validated on GitHub runners, 2026-05-31). Once that happens, retrying is futile
@@ -34,6 +44,8 @@ def download_zip(url: str, max_retries: int = 2) -> Path | str:
             r = requests.get(url, stream=True, timeout=600)
             if r.status_code == 404:
                 return NOT_FOUND
+            if r.status_code == 403:
+                return FORBIDDEN
             if r.status_code >= 500:
                 time.sleep(3 * (attempt + 1))
                 continue
@@ -43,7 +55,7 @@ def download_zip(url: str, max_retries: int = 2) -> Path | str:
                 if chunk:
                     tmp.write(chunk)
             tmp.close()
-            return Path(tmp.name)
+            return Download(Path(tmp.name), r.headers.get("ETag", "").strip('"'))
         except requests.exceptions.ConnectionError:
             time.sleep(3 * (attempt + 1))
         except Exception:

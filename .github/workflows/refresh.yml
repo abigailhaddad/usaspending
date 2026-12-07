@@ -1,6 +1,6 @@
 name: Backfill / refresh HF dataset
 
-# Drains changed archive files into the HF dataset, then self-chains a fresh run
+# Drains new archive files into the HF dataset, then self-chains a fresh run
 # (new runner IP) while files remain — the CDN locks an IP after ~15-20 files.
 # The manifest (committed back each run) makes it resumable.
 #
@@ -169,6 +169,17 @@ jobs:
           fi
           echo "Backfill drained (processed ${PROCESSED:-0} file(s)) — rebuilding serve for years $YEARS (refresh window + weekly audit year)."
           gh workflow run rebuild.yml --ref "${{ github.ref_name }}" -f product=both -f years="$YEARS"
+
+      # A file the API's cycle date implies but the server doesn't have, or an
+      # agency that dropped off the API's list (backfill.py). Checked after the
+      # rebuild so one such file doesn't hold back everything else.
+      - name: Fail if expected files are missing
+        if: always() && steps.run.outputs.chain == 'false'
+        run: |
+          if grep MISSING_FILES run.log; then
+            echo "::error::expected archive files are missing; see the Backfill step log"
+            exit 1
+          fi
 
       - name: Summary
         if: always()

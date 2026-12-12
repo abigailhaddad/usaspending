@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WF_PATH = ROOT / ".github" / "workflows" / "usaspending_digest.yml"
 WF = yaml.safe_load(WF_PATH.read_text())
 NOTIFY = WF["jobs"]["notify"]
-PIN = "368f74fb37ae2ca07fbb350b0a20e444f02659fb"
+PIN = "afd5ffc1268f0646b2521dcafe2fdf4045a1b34c"
 
 
 def test_topic_mail_is_pinned_to_one_commit_everywhere():

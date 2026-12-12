@@ -4,4 +4,4 @@ duckdb>=1.1
 huggingface_hub>=0.24
 pytest>=8
 pyyaml>=6
-topic-mail @ git+https://github.com/abigailhaddad/topic-mail@368f74fb37ae2ca07fbb350b0a20e444f02659fb
+topic-mail @ git+https://github.com/abigailhaddad/topic-mail@afd5ffc1268f0646b2521dcafe2fdf4045a1b34c

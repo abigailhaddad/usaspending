@@ -24,7 +24,7 @@ from pathlib import Path
 import duckdb
 
 from . import manifest
-from .archive_index import FIRST_ARCHIVE_FY, PRODUCTS, ArchiveFile, current_fy, full_file_name, list_archive
+from .archive_index import FIRST_ARCHIVE_FY, ArchiveListingEmpty, PRODUCTS, ArchiveFile, current_fy, full_file_name, list_archive
 from .convert import csv_to_parquet
 from .fetch import FORBIDDEN, IP_BLOCKED, NOT_FOUND, download_zip, extract_csvs
 from .publish import publish_to_hf
@@ -107,7 +107,15 @@ def main() -> int:
     api.create_repo(HF_REPO, repo_type="dataset", exist_ok=True, private=True)
 
     m = manifest.load(MANIFEST)
-    files = list_archive(fy_filter, products=[args.product] if args.product else PRODUCTS)
+    try:
+        files = list_archive(fy_filter, products=[args.product] if args.product else PRODUCTS)
+    except ArchiveListingEmpty as e:
+        # Nothing was ingested and nothing is damaged (the manifest and the HF raw
+        # layer keep their last good state), so end green; the marker is in run.log
+        # and the step summary. A partial gap still raises and fails the run.
+        print(f"UPSTREAM_LISTING_EMPTY: {e}. The archive API returned an empty file list; nothing ingested this run.")
+        print("processed 0, 0 changed files remain")
+        return 0
     # An agency we have published before but the API no longer names would
     # otherwise just stop being refreshed.
     listed = {x.agency_code for x in files}

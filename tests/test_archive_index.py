@@ -31,8 +31,29 @@ def test_builds_one_file_per_agency_from_the_all_file(monkeypatch):
 def test_unpublished_current_year_is_skipped_but_an_older_gap_raises(monkeypatch):
     _fake(monkeypatch, {})
     assert ai.list_archive({"2027"}, products=["Contracts"]) == []
-    with pytest.raises(RuntimeError, match="no Contracts Full file for FY2026"):
+    with pytest.raises(RuntimeError, match="FY2026"):
         ai.list_archive({"2026"}, products=["Contracts"])
+
+
+def test_empty_listing_for_every_year_is_an_upstream_outage(monkeypatch):
+    """2026-12-13: the API returned no files for any year; that is not one missing year."""
+    _fake(monkeypatch, {})
+    with pytest.raises(ai.ArchiveListingEmpty, match="any of 4 product-years"):
+        ai.list_archive({"2017", "2018"}, products=["Contracts", "Assistance"])
+
+
+def test_one_missing_year_among_listed_ones_still_fails_plainly(monkeypatch):
+    _fake(monkeypatch, {("contracts", 2025): "FY2025_All_Contracts_Full_20261106.zip"})
+    with pytest.raises(RuntimeError, match="FY2026") as e:
+        ai.list_archive({"2025", "2026"}, products=["Contracts"])
+    assert not isinstance(e.value, ai.ArchiveListingEmpty)
+
+
+def test_single_year_gap_by_hand_is_not_called_an_outage(monkeypatch):
+    _fake(monkeypatch, {})
+    with pytest.raises(RuntimeError) as e:
+        ai.list_archive({"2026"}, products=["Contracts"])
+    assert not isinstance(e.value, ai.ArchiveListingEmpty)
 
 
 def test_unexpected_file_name_raises(monkeypatch):

@@ -100,6 +100,15 @@ def full_file_name(product: str, fy: str | int, agency_id: int | str = "all") ->
     return names[0] if names else None
 
 
+class ArchiveListingEmpty(RuntimeError):
+    """The API lists no Full file for ANY past year: an upstream outage, not a gap.
+
+    2026-12-13: list_monthly_files began returning {"monthly_files": []} for every
+    year and agency (HTTP 200), failing the daily backfill on the first year it
+    checked. One missing year stays a plain RuntimeError.
+    """
+
+
 def list_archive(fiscal_years=None, products=PRODUCTS) -> list[ArchiveFile]:
     """Every Full file of the current cycle for the given fiscal years (None = all).
 
@@ -111,6 +120,8 @@ def list_archive(fiscal_years=None, products=PRODUCTS) -> list[ArchiveFile]:
                    else set(range(FIRST_ARCHIVE_FY, newest + 1)))
     codes = agencies()
     out: list[ArchiveFile] = []
+    checked = 0                      # past-year (product, fy) lookups
+    gaps: list[str] = []             # those the API lists nothing for
     for product in products:
         for fy in years:
             name = full_file_name(product, fy)
@@ -118,7 +129,10 @@ def list_archive(fiscal_years=None, products=PRODUCTS) -> list[ArchiveFile]:
                 if fy >= newest:
                     print(f"no {product} FY{fy} file published yet")
                     continue
-                raise RuntimeError(f"API lists no {product} Full file for FY{fy}")
+                gaps.append(f"{product} FY{fy}")
+                checked += 1
+                continue
+            checked += 1
             stamp = name.removesuffix(".zip").rsplit("_", 1)[1]
             if name != f"FY{fy}_All_{product}_Full_{stamp}.zip" or not (len(stamp) == 8 and stamp.isdigit()):
                 raise RuntimeError(f"unexpected archive file name from the API: {name}")
@@ -126,6 +140,12 @@ def list_archive(fiscal_years=None, products=PRODUCTS) -> list[ArchiveFile]:
                                    fiscal_year=str(fy), agency_code=code,
                                    award_type=product, datestamp=stamp, agency_id=agency_id)
                        for code, agency_id in sorted(codes.items()))
+    if gaps:
+        # Every past-year lookup empty (and more than one year looked at, so a
+        # hand-run for a single year still fails loudly) means the listing is down.
+        if len(gaps) == checked and len({g.split()[1] for g in gaps}) > 1:
+            raise ArchiveListingEmpty(f"API lists no Full file for any of {len(gaps)} product-years ({', '.join(gaps)})")
+        raise RuntimeError(f"API lists no Full file for: {', '.join(gaps)}")
     return out
 
 

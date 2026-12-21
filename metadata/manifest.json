@@ -37056,12 +37056,12 @@
     "updated_at": "2026-11-09T20:38:39.003190+00:00"
   },
   "contracts/2026/All": {
-    "datestamp": "20261106",
-    "etag": "1783967fdff99586dc7d5d16d3e2f2a1-184",
-    "parquet_bytes": 933515289,
+    "datestamp": "20261219",
+    "etag": "2f194a6c0b245f7115210550829dab79-17",
+    "parquet_bytes": 917208622,
     "parquet_key": "contracts/fiscal_year=2026/agency=All/part.parquet",
-    "rows": 5492319,
-    "updated_at": "2026-11-09T20:38:39.003190+00:00"
+    "rows": 5913076,
+    "updated_at": "2026-12-21T19:39:20.272007+00:00"
   },
   "contracts/2027/003": {
     "datestamp": "20261106",

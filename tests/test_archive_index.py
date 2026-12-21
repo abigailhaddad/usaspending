@@ -8,11 +8,19 @@ import pytest
 from usaspending_archive import archive_index as ai
 
 
-def _fake(monkeypatch, names):
+def _fake(monkeypatch, names, agency_names=None):
+    """names: the all-agency file per (product, fy). agency_names: agency 097's,
+    by default the same date as the All file."""
     def post(endpoint, body):
         if endpoint == "list_agencies/":
             return {"agencies": {"cfo_agencies": [{"toptier_code": "097", "toptier_agency_id": 126}]}}
-        name = names.get((body["type"], body["fiscal_year"]))
+        key = (body["type"], body["fiscal_year"])
+        if body["agency"] == "all":
+            name = names.get(key)
+        elif agency_names is None:
+            name = names.get(key, "").replace("_All_", "_097_") or None
+        else:
+            name = agency_names.get(key)
         extra = [{"file_name": f"FY(All)_All_{body['type'].title()}_Delta_20991231.zip"}]
         return {"monthly_files": ([{"file_name": name}] if name else []) + extra}
     monkeypatch.setattr(ai, "_post", post)
@@ -68,3 +76,20 @@ def test_manifest_imports_without_third_party_packages():
     root = Path(__file__).resolve().parent.parent
     subprocess.run([sys.executable, "-S", "-c", "import usaspending_archive.manifest"],
                    cwd=root, check=True)
+
+
+def test_agency_files_carry_their_own_date_not_the_all_files(monkeypatch):
+    """2026-12-21: the All file was regenerated 12-19; agency files stayed 12-06."""
+    _fake(monkeypatch, {("contracts", 2026): "FY2026_All_Contracts_Full_20261219.zip"},
+          {("contracts", 2026): "FY2026_097_Contracts_Full_20261206.zip"})
+    files = ai.list_archive({"2026"}, products=["Contracts"])
+    assert [(f.key, f.datestamp) for f in files] == [
+        ("FY2026_097_Contracts_Full_20261206.zip", "20261206"),
+        ("FY2026_All_Contracts_Full_20261219.zip", "20261219"),
+    ]
+
+
+def test_all_file_without_a_reference_agency_file_raises(monkeypatch):
+    _fake(monkeypatch, {("contracts", 2026): "FY2026_All_Contracts_Full_20261219.zip"}, {})
+    with pytest.raises(RuntimeError, match="none for agency 097"):
+        ai.list_archive({"2026"}, products=["Contracts"])

@@ -17,6 +17,12 @@ files themselves still download. The list now comes from the API:
   * bulk_download/list_agencies gives the agency codes;
   * file names are FY{fy}_{code}_{product}_Full_{datestamp}.zip.
 
+2026-12-21: the all-agency file's datestamp is not necessarily the agency files'.
+After the 12-13 outage (usaspending-api#4901) the "All" files were regenerated on
+12-16..12-19 while every agency file stayed at 12-06, so names built from the All
+stamp did not exist. The agency stamp is now asked of one reference agency per
+(product, fiscal year).
+
 Checked 2026-12-07 against 452 per-agency API answers (contracts FY2026 and
 FY2024, assistance FY2026 and FY2008): each had one Full file, named that way,
 with the same datestamp as every other agency in its (product, year). The API
@@ -37,6 +43,10 @@ API_BASE = "https://api.usaspending.gov/api/v2/bulk_download/"
 PRODUCTS = ("Contracts", "Assistance")
 # The archive's first fiscal year.
 FIRST_ARCHIVE_FY = 2007
+# Whose file dates every agency's file in a (product, fiscal year): DoD, which has
+# one in every year of both products. Any agency whose date differs is refused by
+# the server, looked up by itself, and reported as MISSING_FILES (backfill.py).
+REFERENCE_AGENCY = "097"
 
 
 @dataclass(frozen=True)
@@ -100,6 +110,14 @@ def full_file_name(product: str, fy: str | int, agency_id: int | str = "all") ->
     return names[0] if names else None
 
 
+def _stamp(name: str, product: str, fy: int, code: str) -> str:
+    """The datestamp in a listed file name; raises if the name isn't the expected one."""
+    stamp = name.removesuffix(".zip").rsplit("_", 1)[1]
+    if name != f"FY{fy}_{code}_{product}_Full_{stamp}.zip" or not (len(stamp) == 8 and stamp.isdigit()):
+        raise RuntimeError(f"unexpected archive file name from the API: {name}")
+    return stamp
+
+
 class ArchiveListingEmpty(RuntimeError):
     """The API lists no Full file for ANY past year: an upstream outage, not a gap.
 
@@ -133,13 +151,17 @@ def list_archive(fiscal_years=None, products=PRODUCTS) -> list[ArchiveFile]:
                 checked += 1
                 continue
             checked += 1
-            stamp = name.removesuffix(".zip").rsplit("_", 1)[1]
-            if name != f"FY{fy}_All_{product}_Full_{stamp}.zip" or not (len(stamp) == 8 and stamp.isdigit()):
-                raise RuntimeError(f"unexpected archive file name from the API: {name}")
-            out.extend(ArchiveFile(key=f"FY{fy}_{code}_{product}_Full_{stamp}.zip",
-                                   fiscal_year=str(fy), agency_code=code,
-                                   award_type=product, datestamp=stamp, agency_id=agency_id)
-                       for code, agency_id in sorted(codes.items()))
+            stamps = {"All": _stamp(name, product, fy, "All")}
+            reference = full_file_name(product, fy, codes[REFERENCE_AGENCY])
+            if reference is None:
+                raise RuntimeError(f"API lists an all-agency {product} FY{fy} file "
+                                   f"but none for agency {REFERENCE_AGENCY}")
+            agency_stamp = _stamp(reference, product, fy, REFERENCE_AGENCY)
+            for code, agency_id in sorted(codes.items()):
+                stamp = stamps.get(code, agency_stamp)
+                out.append(ArchiveFile(key=f"FY{fy}_{code}_{product}_Full_{stamp}.zip",
+                                       fiscal_year=str(fy), agency_code=code,
+                                       award_type=product, datestamp=stamp, agency_id=agency_id))
     if gaps:
         # Every past-year lookup empty (and more than one year looked at, so a
         # hand-run for a single year still fails loudly) means the listing is down.

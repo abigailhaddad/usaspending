@@ -84,7 +84,7 @@ jobs:
           else echo "next_stalled=0" >> "$GITHUB_OUTPUT"; fi
 
       # 2026-12-21: stands in for the current fiscal year's all-agency contracts
-      # file while the archive lists none (usaspending-api#4901); does nothing
+      # and assistance files while the archive lists none (usaspending-api#4901); does nothing
       # once it does, or if the last pull is under a week old (recent.py).
       # always(): a failed backfill must not also hold back the current year.
       - name: Stand in for a missing current-year file
@@ -150,7 +150,7 @@ jobs:
       # arm is what's new, and it means a cycle that lands on a Tuesday gets its
       # serve layer rebuilt that same day instead of six days later.
       - name: Rebuild serve layer when drain is complete
-        if: always() && (steps.run.outputs.chain == 'false' || steps.recent.outputs.processed == '1')
+        if: always() && (steps.run.outputs.chain == 'false' || steps.recent.outputs.processed != '0')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -177,7 +177,7 @@ jobs:
           fi
           YEARS=$(echo "$YEARS" | tr ',' '\n' | sed '/^$/d' | sort -u | paste -sd, -)
           PROCESSED="${{ steps.run.outputs.processed }}"
-          [ "${{ steps.recent.outputs.processed }}" = "1" ] && PROCESSED=$(( ${PROCESSED:-0} + 1 ))
+          RECENT="${{ steps.recent.outputs.processed }}"; PROCESSED=$(( ${PROCESSED:-0} + ${RECENT:-0} ))
           if [ "${PROCESSED:-0}" -eq 0 ] && [ "$(date -u +%u)" != "1" ]; then
             echo "Nothing ingested this run and today is not the weekly insurance slot — skipping serve rebuild."
             exit 0

@@ -19,7 +19,7 @@ def _csv(tmp_path, rows):
 
 def test_build_rewrites_the_links(tmp_path):
     out = tmp_path / "part.parquet"
-    info = recent.build([_csv(tmp_path, [("a", "localhost:3000/award/X/")])], out, 1, duckdb.connect())
+    info = recent.build("Contracts", [_csv(tmp_path, [("a", "localhost:3000/award/X/")])], out, 1, duckdb.connect())
     assert info["rows"] == 1
     assert duckdb.sql(f"SELECT usaspending_permalink FROM '{out}'").fetchall() == [
         ("https://www.usaspending.gov/award/X/",)]
@@ -32,14 +32,14 @@ def test_build_rewrites_the_links(tmp_path):
 ])
 def test_build_refuses_a_bad_file(tmp_path, rows, expected):
     with pytest.raises(RuntimeError):
-        recent.build([_csv(tmp_path, rows)], tmp_path / "part.parquet", expected, duckdb.connect())
+        recent.build("Contracts", [_csv(tmp_path, rows)], tmp_path / "part.parquet", expected, duckdb.connect())
 
 
 def test_request_covers_the_fiscal_year_and_contract_vehicles():
-    body = recent.request_body(2027, datetime.date(2026, 12, 21))["filters"]
+    body = recent.request_body("Contracts", 2027, datetime.date(2026, 12, 21))["filters"]
     assert body["date_range"] == {"start_date": "2026-10-01", "end_date": "2026-12-21"}
     assert "IDV_B_A" in body["prime_award_types"]
-    assert recent.request_body(2026, datetime.date(2026, 12, 21))["filters"]["date_range"]["end_date"] == "2026-09-30"
+    assert recent.request_body("Contracts", 2026, datetime.date(2026, 12, 21))["filters"]["date_range"]["end_date"] == "2026-09-30"
 
 
 def test_it_does_nothing_while_the_real_file_is_listed(monkeypatch, capsys):
@@ -54,3 +54,25 @@ def test_the_real_file_replaces_a_stand_in_dated_later():
     real = ArchiveFile(key="x", fiscal_year="2027", agency_code="All",
                        award_type="Contracts", datestamp="20261219")
     assert manifest.changed([real], m) == [real]
+
+
+def test_assistance_asks_for_the_fy2027_type_codes():
+    types = recent.request_body("Assistance", 2027, datetime.date(2026, 12, 21))["filters"]["prime_award_types"]
+    assert {"F001", "F006", "F010", "02", "11"} <= set(types) and "A" not in types
+
+
+def test_assistance_is_checked_on_its_own_key(tmp_path):
+    p = tmp_path / "a.csv"
+    p.write_text("assistance_transaction_unique_key,usaspending_permalink,action_date\n"
+                 "a,localhost:3000/award/X/,2026-10-02\n")
+    assert recent.build("Assistance", [p], tmp_path / "o.parquet", 1, duckdb.connect())["rows"] == 1
+
+
+def test_one_product_failing_does_not_hold_back_the_other(monkeypatch, capsys):
+    def fake(product, *a):
+        if product == "Contracts":
+            raise RuntimeError("boom")
+        return True
+    monkeypatch.setattr(recent, "stand_in", fake)
+    assert recent.main(["--fy", "2027"]) == 1
+    assert "processed 1" in capsys.readouterr().out

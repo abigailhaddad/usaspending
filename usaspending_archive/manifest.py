@@ -51,8 +51,14 @@ def save(path: Path, manifest: dict) -> None:
 
 def changed(files: list[ArchiveFile], manifest: dict) -> list[ArchiveFile]:
     """Files that are new, or newer than the copy the manifest records."""
-    return [f for f in files
-            if (manifest.get(logical_id(f)) or {}).get("datestamp", "") < f.datestamp]
+    out = []
+    for f in files:
+        entry = manifest.get(logical_id(f)) or {}
+        # A stand-in (recent.py) is dated the day it was pulled, which can be
+        # later than the real file's date; the real file always replaces it.
+        if entry.get("source") == "custom_download" or entry.get("datestamp", "") < f.datestamp:
+            out.append(f)
+    return out
 
 
 def record(manifest: dict, f: ArchiveFile, *, etag: str, rows: int, parquet_bytes: int, updated_at: str) -> None:

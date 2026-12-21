@@ -89,6 +89,14 @@ dataset normalizes them to typed, zstd-compressed Parquet (~8× smaller) with
 amount columns as `double` and date columns as `date`, partitioned for fast
 predicate-pushdown querying.
 
+**When a current-year file is missing.** If USAspending lists no all-agency
+contracts file for the current fiscal year, that year's `agency=All` partition and
+`serve/contracts/` file are built from USAspending's Custom Award Data Download
+instead: the same columns, contracts only, with its broken `localhost` permalinks
+rewritten to usaspending.gov. The year's per-agency partitions are not updated.
+`metadata/manifest.json` in the GitHub repo marks such a year
+`"source": "custom_download"`; the real file replaces it once listed.
+
 ## Layout
 
 Two datasets (the schemas differ — contracts {CONTRACTS_COLS} columns, assistance

@@ -37960,11 +37960,12 @@
     "updated_at": "2026-11-09T20:15:49.209362+00:00"
   },
   "contracts/2027/All": {
-    "datestamp": "20261106",
-    "etag": "193083ac163c0b490bc39c1f40707359-5",
-    "parquet_bytes": 22530828,
+    "datestamp": "20261221",
+    "etag": "1c6ba14f05dba8a2b685901e69705878-5",
+    "parquet_bytes": 60345759,
     "parquet_key": "contracts/fiscal_year=2027/agency=All/part.parquet",
-    "rows": 135839,
-    "updated_at": "2026-11-09T20:15:49.209362+00:00"
+    "rows": 369840,
+    "source": "custom_download",
+    "updated_at": "2026-12-21T16:20:19.548239+00:00"
   }
 }

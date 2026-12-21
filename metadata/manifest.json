@@ -10840,12 +10840,12 @@
     "updated_at": "2026-12-02T09:58:25.503315+00:00"
   },
   "assistance/2018/All": {
-    "datestamp": "20261106",
-    "etag": "515f7b3d73a8d7c32792c0e585038485-110",
-    "parquet_bytes": 570848474,
+    "datestamp": "20261216",
+    "etag": "ed232b5a57e49d966e7a2d3c81909ee6-13",
+    "parquet_bytes": 584990167,
     "parquet_key": "assistance/fiscal_year=2018/agency=All/part.parquet",
-    "rows": 7306703,
-    "updated_at": "2026-12-02T09:58:25.503315+00:00"
+    "rows": 7306724,
+    "updated_at": "2026-12-21T21:51:13.595527+00:00"
   },
   "assistance/2019/003": {
     "datestamp": "20261106",

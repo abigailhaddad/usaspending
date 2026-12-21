@@ -36152,12 +36152,12 @@
     "updated_at": "2026-11-13T19:27:59.803727+00:00"
   },
   "contracts/2025/All": {
-    "datestamp": "20261106",
-    "etag": "8537efe335efdb579b63f7ccbedca6cc-219",
-    "parquet_bytes": 1170649964,
+    "datestamp": "20261218",
+    "etag": "686fa64c96ad583d70cd3d8ade4ab51b-18",
+    "parquet_bytes": 1049361740,
     "parquet_key": "contracts/fiscal_year=2025/agency=All/part.parquet",
-    "rows": 6658878,
-    "updated_at": "2026-11-13T19:27:59.803727+00:00"
+    "rows": 6640150,
+    "updated_at": "2026-12-21T21:11:49.361938+00:00"
   },
   "contracts/2026/003": {
     "datestamp": "20261206",

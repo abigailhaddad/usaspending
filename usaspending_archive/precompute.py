@@ -285,6 +285,23 @@ def _slug(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "unknown"
 
 
+def prune_stale_agency_files(agdir, listing):
+    """Delete per-agency files whose agency is no longer in the listing.
+
+    2026-12-22: the regeneration only ever wrote files, so `unknown.json` (an "(unknown)"
+    awarding agency present in the 2026-11-09 data) stayed on disk after the index stopped
+    listing it, and tests/test_precomputed.py::test_agency_index_matches_files_on_disk
+    failed on main for two weeks without anyone seeing it ([skip ci] on the regeneration
+    commits). The index and the files are one contract: write both, drop the stale."""
+    keep = {f"{x['slug']}.json" for x in listing}
+    gone = sorted(p.name for p in Path(agdir).glob("*.json") if p.name not in keep)
+    for name in gone:
+        (Path(agdir) / name).unlink()
+    if gone:
+        print(f"  removed {len(gone)} stale per-agency file(s): {', '.join(gone)}", flush=True)
+    return gone
+
+
 def build_agency_files(dataset, con, timeseries, dest):
     """Per-agency files (same schema as the main file) so the page can re-scope to one agency.
     Bounded via window-function top-15 per (agency, period): one scan per dim covers all
@@ -337,6 +354,7 @@ def build_agency_files(dataset, con, timeseries, dest):
         (agdir / f"{slug}.json").write_text(json.dumps(f, separators=(",", ":")))
         listing.append({"name": a, "slug": slug})
     print(f"  wrote {len(listing)} per-agency files under {agdir}", flush=True)
+    prune_stale_agency_files(agdir, listing)
     return listing
 
 

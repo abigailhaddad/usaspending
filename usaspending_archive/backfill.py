@@ -118,8 +118,21 @@ def main() -> int:
         return 0
     # An agency we have published before but the API no longer names would
     # otherwise just stop being refreshed.
-    listed = {x.agency_code for x in files}
-    dropped = sorted({k.split("/")[2] for k in m} - listed)
+    #
+    # 2026-12-22: compare only what this run LISTED. The old check subtracted the
+    # agencies of the listed (product, fiscal years) from every agency in the whole
+    # manifest, so a run limited to --fiscal-years 2027 (or one --product) reported
+    # nearly every agency as dropped, failed refresh.yml's MISSING_FILES step and kept
+    # issue #25 open. A stand-in (recent.py, source custom_download) is not an archive
+    # file, so the listing not naming it is expected.
+    products = {p.lower() for p in ([args.product] if args.product else PRODUCTS)}
+    listed_ids = {manifest.logical_id(x) for x in files}
+    dropped = sorted({
+        k.split("/")[2] for k, v in m.items()
+        if k.split("/")[0] in products
+        and (fy_filter is None or k.split("/")[1] in fy_filter)
+        and (v or {}).get("source") != "custom_download"
+        and k not in listed_ids})
     if dropped:
         print(f"MISSING_FILES: agencies in the manifest but not in the API's list: {', '.join(dropped)}")
     todo = manifest.changed(files, m)

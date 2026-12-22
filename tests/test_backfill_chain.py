@@ -1,4 +1,5 @@
 """backfill must not signal CHAIN_NEEDED forever for files that 404."""
+import json
 import sys
 from pathlib import Path
 from unittest import mock
@@ -80,3 +81,22 @@ def test_agency_dropped_from_the_api_list_is_reported(tmp_path, monkeypatch, cap
     (tmp_path / "m.json").write_text('{"contracts/2026/999": {"datestamp": "20260506"}}')
     out = _run([_f("001")], lambda url: NOT_FOUND, tmp_path, monkeypatch, capsys, 10)
     assert "MISSING_FILES: agencies in the manifest but not in the API's list: 999" in out
+
+
+def test_a_run_limited_to_other_years_does_not_call_every_agency_dropped(tmp_path, monkeypatch, capsys):
+    """2026-12-22 (issue #25): `--fiscal-years 2026` over a manifest that also holds other
+    years and a stand-in must report nothing."""
+    (tmp_path / "m.json").write_text(json.dumps({
+        "contracts/2026/001": {"datestamp": "20260506"},
+        "contracts/2025/777": {"datestamp": "20260506"},      # other fiscal year: not this run's business
+        "contracts/2026/All": {"datestamp": "20261221", "source": "custom_download"},  # stand-in
+    }))
+    out = _run([_f("001")], lambda url: NOT_FOUND, tmp_path, monkeypatch, capsys, 10)
+    assert "agencies in the manifest but not in the API's list" not in out
+
+
+def test_an_agency_missing_for_a_listed_year_is_still_reported(tmp_path, monkeypatch, capsys):
+    (tmp_path / "m.json").write_text(json.dumps({
+        "contracts/2026/001": {"datestamp": "20260506"}, "contracts/2026/002": {"datestamp": "20260506"}}))
+    out = _run([_f("001")], lambda url: NOT_FOUND, tmp_path, monkeypatch, capsys, 10)
+    assert "not in the API's list: 002" in out

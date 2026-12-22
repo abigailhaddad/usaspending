@@ -155,3 +155,14 @@ def test_build_filters_still_skips_a_field_with_a_sql_error(monkeypatch):
             raise duckdb.BinderException("no such column")
 
     assert precompute.build_filters("contracts", BadCol()) == {}
+
+
+def test_regeneration_removes_agency_files_the_index_no_longer_lists(tmp_path):
+    """2026-12-22: unknown.json outlived its index entry for two weeks."""
+    from usaspending_archive.precompute import prune_stale_agency_files
+    for n in ("army", "navy", "unknown"):
+        (tmp_path / f"{n}.json").write_text("{}")
+    (tmp_path / "notes.txt").write_text("keep")
+    gone = prune_stale_agency_files(tmp_path, [{"name": "Army", "slug": "army"}, {"name": "Navy", "slug": "navy"}])
+    assert gone == ["unknown.json"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["army.json", "navy.json", "notes.txt"]

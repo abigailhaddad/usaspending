@@ -28609,44 +28609,44 @@
     "updated_at": "2026-12-23T18:39:32.431471+00:00"
   },
   "contracts/2017/360": {
-    "datestamp": "20261106",
-    "etag": "9cfcea32f4926fdd2457f06723696b8c",
-    "parquet_bytes": 118199,
+    "datestamp": "20261206",
+    "etag": "4e4be14f986bfd4108de8f90c57ee660",
+    "parquet_bytes": 118572,
     "parquet_key": "contracts/fiscal_year=2017/agency=360/part.parquet",
     "rows": 149,
-    "updated_at": "2026-12-02T10:11:40.869300+00:00"
+    "updated_at": "2026-12-23T18:42:04.586265+00:00"
   },
   "contracts/2017/362": {
-    "datestamp": "20261106",
-    "etag": "f1210313bb703dc84c125044e5c5951d",
+    "datestamp": "20261206",
+    "etag": "b657034b6d3d1f0cef28a6f634d6b630",
     "parquet_bytes": 12010,
     "parquet_key": "contracts/fiscal_year=2017/agency=362/part.parquet",
     "rows": 0,
-    "updated_at": "2026-12-02T10:11:40.869300+00:00"
+    "updated_at": "2026-12-23T18:42:04.586265+00:00"
   },
   "contracts/2017/368": {
-    "datestamp": "20261106",
-    "etag": "dda093c712f6a34092c56bf1223093a1",
-    "parquet_bytes": 98360,
+    "datestamp": "20261206",
+    "etag": "7ca66ef56808be84e8149cbd91ae32de",
+    "parquet_bytes": 99243,
     "parquet_key": "contracts/fiscal_year=2017/agency=368/part.parquet",
     "rows": 265,
-    "updated_at": "2026-12-02T10:11:40.869300+00:00"
+    "updated_at": "2026-12-23T18:42:04.586265+00:00"
   },
   "contracts/2017/372": {
-    "datestamp": "20261106",
-    "etag": "2dd49effb5f939a9f9f25319de332cca",
+    "datestamp": "20261206",
+    "etag": "759c43d7ec3033b23b3cda71d7185332",
     "parquet_bytes": 12010,
     "parquet_key": "contracts/fiscal_year=2017/agency=372/part.parquet",
     "rows": 0,
-    "updated_at": "2026-12-02T10:11:40.869300+00:00"
+    "updated_at": "2026-12-23T18:42:04.586265+00:00"
   },
   "contracts/2017/376": {
-    "datestamp": "20261106",
-    "etag": "293968bc49ceef3849640bbda1792df2",
+    "datestamp": "20261206",
+    "etag": "439d5343de33e4ec16c75fa53086980c",
     "parquet_bytes": 12010,
     "parquet_key": "contracts/fiscal_year=2017/agency=376/part.parquet",
     "rows": 0,
-    "updated_at": "2026-12-02T10:12:37.021576+00:00"
+    "updated_at": "2026-12-23T18:42:04.586265+00:00"
   },
   "contracts/2017/381": {
     "datestamp": "20261106",

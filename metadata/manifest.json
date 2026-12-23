@@ -17808,44 +17808,44 @@
     "updated_at": "2026-12-22T10:31:36.147019+00:00"
   },
   "assistance/2026/382": {
-    "datestamp": "20261106",
-    "etag": "20153596dbae5f47e142ce034e37a74d",
+    "datestamp": "20261206",
+    "etag": "aee87de417400595dda4472533663504",
     "parquet_bytes": 4806,
     "parquet_key": "assistance/fiscal_year=2026/agency=382/part.parquet",
     "rows": 0,
-    "updated_at": "2026-11-09T20:29:55.598576+00:00"
+    "updated_at": "2026-12-23T09:25:09.777562+00:00"
   },
   "assistance/2026/387": {
-    "datestamp": "20261106",
-    "etag": "5442e0fada1006c8c5ca69435d9b3dcd",
+    "datestamp": "20261206",
+    "etag": "c7f71657608c9628d8076d70644881d6",
     "parquet_bytes": 4806,
     "parquet_key": "assistance/fiscal_year=2026/agency=387/part.parquet",
     "rows": 0,
-    "updated_at": "2026-11-09T20:29:55.598576+00:00"
+    "updated_at": "2026-12-23T09:25:09.777562+00:00"
   },
   "assistance/2026/389": {
-    "datestamp": "20261106",
-    "etag": "49a25df327054d905a5e7864107416f3",
+    "datestamp": "20261206",
+    "etag": "f015f2006ad40dfc9010dd1eb5f99a7c",
     "parquet_bytes": 4806,
     "parquet_key": "assistance/fiscal_year=2026/agency=389/part.parquet",
     "rows": 0,
-    "updated_at": "2026-11-09T20:30:57.270676+00:00"
+    "updated_at": "2026-12-23T09:25:09.777562+00:00"
   },
   "assistance/2026/394": {
-    "datestamp": "20261106",
-    "etag": "c41d465c86cc4cf6e1f91f23424c4672",
+    "datestamp": "20261206",
+    "etag": "a52cd8ebb07ad60510438f8ca49e0cf0",
     "parquet_bytes": 4806,
     "parquet_key": "assistance/fiscal_year=2026/agency=394/part.parquet",
     "rows": 0,
-    "updated_at": "2026-11-09T20:30:57.270676+00:00"
+    "updated_at": "2026-12-23T09:25:09.777562+00:00"
   },
   "assistance/2026/413": {
-    "datestamp": "20261106",
-    "etag": "db810813fec9473461cee9e5a19be1c6",
+    "datestamp": "20261206",
+    "etag": "a45f56843362a834b2cc8686097587fe",
     "parquet_bytes": 4806,
     "parquet_key": "assistance/fiscal_year=2026/agency=413/part.parquet",
     "rows": 0,
-    "updated_at": "2026-11-09T20:30:57.270676+00:00"
+    "updated_at": "2026-12-23T09:25:09.777562+00:00"
   },
   "assistance/2026/417": {
     "datestamp": "20261106",

@@ -125,12 +125,16 @@ def main() -> int:
     # nearly every agency as dropped, failed refresh.yml's MISSING_FILES step and kept
     # issue #25 open. A stand-in (recent.py, source custom_download) is not an archive
     # file, so the listing not naming it is expected.
-    products = {p.lower() for p in ([args.product] if args.product else PRODUCTS)}
+    #
+    # 2026-12-24: and only a (product, fiscal year) the listing has files for. The
+    # current fiscal year can have none (list_archive allows only that one), while
+    # the manifest keeps the agency files it had before they were withdrawn, which
+    # reported all 112 of them as dropped on every run.
     listed_ids = {manifest.logical_id(x) for x in files}
+    listed_years = {k.rsplit("/", 1)[0] for k in listed_ids}
     dropped = sorted({
         k.split("/")[2] for k, v in m.items()
-        if k.split("/")[0] in products
-        and (fy_filter is None or k.split("/")[1] in fy_filter)
+        if k.rsplit("/", 1)[0] in listed_years
         and (v or {}).get("source") != "custom_download"
         and k not in listed_ids})
     if dropped:

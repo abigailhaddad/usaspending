@@ -100,3 +100,13 @@ def test_an_agency_missing_for_a_listed_year_is_still_reported(tmp_path, monkeyp
         "contracts/2026/001": {"datestamp": "20260506"}, "contracts/2026/002": {"datestamp": "20260506"}}))
     out = _run([_f("001")], lambda url: NOT_FOUND, tmp_path, monkeypatch, capsys, 10)
     assert "not in the API's list: 002" in out
+
+
+def test_a_year_with_no_listed_files_does_not_call_every_agency_dropped(tmp_path, monkeypatch, capsys):
+    """2026-12-24: FY2027's files were withdrawn; its agency files stayed in the manifest."""
+    (tmp_path / "m.json").write_text(json.dumps({
+        "contracts/2026/001": {"datestamp": "20260506"},
+        "contracts/2027/001": {"datestamp": "20261106"},
+    }))
+    out = _run([_f("001")], lambda url: NOT_FOUND, tmp_path, monkeypatch, capsys, 10)
+    assert "agencies in the manifest but not in the API's list" not in out

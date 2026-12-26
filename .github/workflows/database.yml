@@ -1,0 +1,51 @@
+name: USAspending database dump
+
+# Manual. Runs on Hugging Face Jobs, billed to the HF account. See usaspending_database/.
+#   speedtest  read the dump for 20 minutes and print the speed (cpu-basic)
+#   check      confirm the token, the PRO account and the two private datasets (cpu-basic)
+#   build      the full run (cpu-xl, $1/hour, stops itself after 16 hours or if the download is slow)
+#   status     print the log of a job started earlier
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [speedtest, check, build, status]
+        default: speedtest
+      url:
+        description: "Dump to read"
+        default: "https://files.usaspending.gov/database_download/usaspending-db_20261106.zip"
+      job_id:
+        description: "For status"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-${{ inputs.mode }}
+  cancel-in-progress: false
+
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "huggingface_hub==2.8.0"
+      - name: Hugging Face job
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          MODE: ${{ inputs.mode }}
+          DUMP_URL: ${{ inputs.url }}
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          if [ "$MODE" = status ]; then
+            python usaspending_database/status.py
+          else
+            python usaspending_database/launch.py
+          fi

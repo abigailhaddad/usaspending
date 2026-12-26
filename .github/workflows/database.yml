@@ -2,7 +2,7 @@ name: USAspending database dump
 
 # Manual. Runs on Hugging Face Jobs, billed to the HF account. See usaspending_database/.
 #   speedtest  read the dump for 20 minutes and print the speed (cpu-basic)
-#   check      confirm the token, the PRO account and the two private datasets (cpu-basic)
+#   check      confirm the token and make the public dataset (cpu-basic)
 #   build      the full run (cpu-xl, $1/hour, stops itself after 16 hours or if the download is slow)
 #   status     print the log of a job started earlier
 

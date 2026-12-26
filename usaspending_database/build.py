@@ -1,7 +1,7 @@
 """Read USAspending's Postgres dump without a database server and write it to Hugging Face as Parquet.
 
-Two private datasets. MAIN holds the named tables with personal and DUNS columns dropped. EXTRA holds tables
-left out of MAIN. Account, session and request-log tables go nowhere; their rows are only counted.
+One public dataset with the named tables, personal and DUNS columns dropped. Other tables are not copied.
+Account, session and request-log tables are only counted.
 A table already uploaded for the same dump is skipped, so a failed run can be started again.
 
 Nothing printed here may contain a data value: the logs are public.
@@ -27,7 +27,6 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 MAIN = 'abigailhaddad/usaspending-database'
-EXTRA = 'abigailhaddad/usaspending-database-extra'
 MAIN_TABLES = """
 rpt.award_search rpt.transaction_search_fpds rpt.transaction_search_fabs rpt.subaward_search rpt.recipient_lookup
 rpt.recipient_profile rpt.parent_award rpt.summary_state_view rpt.covid_faba_spending
@@ -42,12 +41,8 @@ public.reporting_agency_missing_tas public.reporting_agency_overview public.repo
 public.state_data public.submission_attributes public.subtier_agency public.toptier_agency
 public.treasury_appropriation_account
 """.split()
-EXTRA_TABLES = """
-raw.source_procurement_transaction raw.source_assistance_transaction int.duns public.historic_parent_duns
-public.uei_crosswalk public.uei_crosswalk_2021
-""".split()
 PRIVATE_COUNT_ONLY = re.compile(r'auth_user|session|apirequestlog|admin_log|download_job$')
-# Dropped from MAIN: DUNS numbers, executive names and pay, street addresses, ZIP+4, phone, fax, email
+# Dropped: DUNS numbers, executive names and pay, street addresses, ZIP+4, phone, fax, email
 DROP = re.compile(r'duns|high_comp|officer_\d_|compensation_q|address_line|_street|zip4|zip_4|zip_last4|phone|fax|'
                   r'e_?mail|recipient_unique_id$|recipient_uniqu$|parent_unique_ide$')
 DROP_EXACT = {('public.submission_attributes', 'history')}
@@ -57,6 +52,19 @@ NAMED = {'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v'}
 BATCH_CHARS = 100_000_000
 PART_BYTES = 1_000_000_000
 MIN_MB_PER_SECOND = 8  # slower than this and the machine costs more than the run is allowed to
+
+CARD = """---
+license: other
+pretty_name: USAspending database tables
+---
+Tables from USAspending.gov's monthly Postgres database dump, as Parquet, one folder per table.
+`_done/<table>.json` gives the dump file, row count and money totals for each table. A table with no such file
+is not loaded yet.
+
+Left out: DUNS numbers, executive names and pay, street addresses, ZIP+4, phone, fax and email columns, and the
+site's own account and log tables. Business names and addresses dated before April 4, 2022 may come from
+Dun & Bradstreet; see https://fpds.gov/help/DnB.htm before reusing them in bulk.
+"""
 
 
 class BadColumn(Exception):
@@ -263,14 +271,13 @@ def main():
     url = os.environ['DUMP_URL']
     dump = url.rsplit('/', 1)[1]
     api = HfApi()
-    if not api.whoami().get('isPro'):
-        sys.exit('This account is not PRO, so private storage stops at 100 GB; not starting')
-    for repo in (MAIN, EXTRA):
-        api.create_repo(repo, repo_type='dataset', private=True, exist_ok=True)
+    api.create_repo(MAIN, repo_type='dataset', private=False, exist_ok=True)
+    api.update_repo_settings(MAIN, repo_type='dataset', private=False)
+    api.upload_file(repo_id=MAIN, repo_type='dataset', path_in_repo='README.md', path_or_fileobj=CARD.encode())
     if os.environ.get('CHECK_ONLY') == 'true':
-        print('account is PRO and both private datasets exist')
+        print('public dataset is ready')
         return
-    existing = {repo: set(api.list_repo_files(repo, repo_type='dataset')) for repo in (MAIN, EXTRA)}
+    existing = set(api.list_repo_files(MAIN, repo_type='dataset'))
 
     work = Path('/tmp/work')
     work.mkdir(parents=True, exist_ok=True)
@@ -300,35 +307,33 @@ def main():
                 print(f'check {table}: {rows} rows', flush=True)
 
     jobs, missing = [], []
-    for repo, tables, drop in ((MAIN, MAIN_TABLES, True), (EXTRA, EXTRA_TABLES, False)):
-        for table in tables:
-            if table not in members or table not in schema:
-                missing.append(table)
+    for table in MAIN_TABLES:
+        if table not in members or table not in schema:
+            missing.append(table)
+            continue
+        marker = f'_done/{table}.json'
+        if marker in existing:
+            done = json.loads(Path(hf_hub_download(MAIN, marker, repo_type='dataset')).read_text())
+            if done['dump'] == dump:
+                print(f'{table}: already uploaded', flush=True)
                 continue
-            marker = f'_done/{table}.json'
-            if marker in existing[repo]:
-                done = json.loads(Path(hf_hub_download(repo, marker, repo_type='dataset')).read_text())
-                if done['dump'] == dump:
-                    print(f'{table}: already uploaded', flush=True)
-                    continue
-            jobs.append((repo, table, drop))
+        jobs.append(table)
     print('not in this dump:', missing, flush=True)
     print('not named anywhere, so not copied:',
-          sorted(set(members) - set(MAIN_TABLES) - set(EXTRA_TABLES)), flush=True)
-    jobs.sort(key=lambda j: -zipfile.ZipFile(archive).getinfo(members[j[1]]).file_size)
+          sorted(set(members) - set(MAIN_TABLES)), flush=True)
+    jobs.sort(key=lambda t: -zipfile.ZipFile(archive).getinfo(members[t]).file_size)
 
     failed = []
     with ProcessPoolExecutor(max_workers=12) as pool:
-        running = {pool.submit(one_table, archive, [toc, members[t]], work, t, schema[t], drop): (repo, t)
-                   for repo, t, drop in jobs}
+        running = {pool.submit(one_table, archive, [toc, members[t]], work, t, schema[t], True): t for t in jobs}
         for future in as_completed(running):
-            repo, table = running[future]
+            table = running[future]
             try:
                 result = future.result()
                 out = work / 'out' / table
-                api.upload_folder(repo_id=repo, repo_type='dataset', folder_path=out, path_in_repo=table,
+                api.upload_folder(repo_id=MAIN, repo_type='dataset', folder_path=out, path_in_repo=table,
                                   delete_patterns='*.parquet', commit_message=f'{table} from {dump}')
-                api.upload_file(repo_id=repo, repo_type='dataset', path_in_repo=f'_done/{table}.json',
+                api.upload_file(repo_id=MAIN, repo_type='dataset', path_in_repo=f'_done/{table}.json',
                                 path_or_fileobj=json.dumps({'dump': dump, **result}, indent=1).encode())
                 shutil.rmtree(out)
                 print(f'{table}: {result["rows"]:,} rows uploaded, checked', flush=True)
@@ -338,8 +343,7 @@ def main():
                 print(f'{table}: FAILED {type(error).__name__} {message}', flush=True)
     if failed:
         sys.exit(f'failed: {failed}')
-    for repo in (MAIN, EXTRA):  # no old versions kept
-        api.super_squash_history(repo, repo_type='dataset')
+    api.super_squash_history(MAIN, repo_type='dataset')  # no old versions kept
     print('all tables done')
 
 

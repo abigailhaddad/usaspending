@@ -28,7 +28,7 @@ job = api.run_job(image='python:3.12', command=['bash', '-c', setup],
                   flavor=flavor, timeout=timeout)
 print('job id', job.id, job.url, flush=True)
 
-# A full run outlasts a GitHub job, so watch the start only; database_status.yml reads it later.
+# A full run outlasts a GitHub job, so watch the start only; mode=status reads it later.
 deadline = time.time() + (15 * 60 if mode == 'build' else 40 * 60)
 while (stage := str(api.inspect_job(job_id=job.id).status.stage)) in ('SCHEDULING', 'RUNNING') and time.time() < deadline:
     time.sleep(30)

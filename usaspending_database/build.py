@@ -42,10 +42,13 @@ public.state_data public.submission_attributes public.subtier_agency public.topt
 public.treasury_appropriation_account
 """.split()
 PRIVATE_COUNT_ONLY = re.compile(r'auth_user|session|apirequestlog|admin_log|download_job$')
-# Dropped: DUNS numbers, executive names and pay, street addresses, ZIP+4, phone, fax, email
+# Dropped: DUNS numbers, executive names and pay, street and foreign addresses, ZIP+4, phone, fax, email
 DROP = re.compile(r'duns|high_comp|officer_\d_|compensation_q|address_line|_street|zip4|zip_4|zip_last4|phone|fax|'
-                  r'e_?mail|recipient_unique_id$|recipient_uniqu$|parent_unique_ide$')
-DROP_EXACT = {('public.submission_attributes', 'history')}
+                  r'e_?mail|foreign_descr|foreign_posta|recipient_unique_id$|recipient_uniqu$|parent_unique_ide$')
+DROP_EXACT = {('public.submission_attributes', 'history'),
+              # nine-digit ZIPs despite the names
+              ('rpt.subaward_search', 'legal_entity_zip'), ('rpt.subaward_search', 'sub_legal_entity_zip'),
+              ('rpt.subaward_search', 'place_of_performance_zip'), ('rpt.subaward_search', 'sub_place_of_performance_zip')}
 
 ESCAPE = re.compile(r'\\([0-7]{1,3}|x[0-9A-Fa-f]{1,2}|.)', re.S)
 NAMED = {'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v'}
@@ -268,6 +271,7 @@ def download(url, target):
 
 def main():
     from huggingface_hub import HfApi, hf_hub_download
+    from huggingface_hub.errors import HfHubHTTPError
     url = os.environ['DUMP_URL']
     dump = url.rsplit('/', 1)[1]
     api = HfApi()
@@ -337,12 +341,18 @@ def main():
                                 path_or_fileobj=json.dumps({'dump': dump, **result}, indent=1).encode())
                 shutil.rmtree(out)
                 print(f'{table}: {result["rows"]:,} rows uploaded, checked', flush=True)
+            except HfHubHTTPError as error:
+                if error.response is not None and error.response.status_code in (403, 429):
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    sys.exit(f'{table}: Hugging Face answered {error.response.status_code}; stopping')
+                failed.append(table)
+                print(f'{table}: FAILED {type(error).__name__}', flush=True)
             except Exception as error:  # keep going, so one bad table doesn't waste the run
                 failed.append(table)
                 message = str(error) if isinstance(error, (RuntimeError, AssertionError)) else ''
                 print(f'{table}: FAILED {type(error).__name__} {message}', flush=True)
-    if failed:
-        sys.exit(f'failed: {failed}')
+    if failed or missing:
+        sys.exit(f'failed: {failed}, not in this dump: {missing}')
     api.super_squash_history(MAIN, repo_type='dataset')  # no old versions kept
     print('all tables done')
 

@@ -1,0 +1,64 @@
+name: probe assistance download
+
+# Temporary, branch only, not for merging: does USAspending build the FY2027
+# assistance file if it is asked for in smaller pieces? No secrets, no uploads.
+
+on:
+  push:
+    branches: [autofix/probe-assistance-download]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Probe
+        run: |
+          cat > probe.py <<'PY'
+          import datetime, time
+          from concurrent.futures import ThreadPoolExecutor
+          from usaspending_archive import recent
+
+          full = recent.request_body("Assistance", 2027, datetime.date.today())
+          codes = full["filters"]["prime_award_types"]
+          end = full["filters"]["date_range"]["end_date"]
+
+          def variant(start=None, stop=None, types=None):
+              f = dict(full["filters"])
+              if start:
+                  f["date_range"] = {"start_date": start, "end_date": stop}
+              if types:
+                  f["prime_award_types"] = types
+              return {**full, "filters": f}
+
+          variants = {
+              "full": full,
+              "oct": variant("2026-10-01", "2026-10-31"),
+              "nov": variant("2026-11-01", "2026-11-30"),
+              "dec": variant("2026-12-01", end),
+              "F-codes": variant(types=[c for c in codes if c.startswith("F")]),
+              "old-codes": variant(types=[c for c in codes if not c.startswith("F")]),
+          }
+
+          def run(item):
+              name, body = item
+              began = time.time()
+              try:
+                  _, rows = recent.custom_download(body)
+                  result = f"ok, {rows:,} rows"
+              except Exception as e:  # a probe: report every outcome, never fail the run
+                  result = f"error: {e}"
+              print(f"RESULT {name}: {result} after {(time.time() - began) / 60:.1f} min", flush=True)
+
+          with ThreadPoolExecutor(len(variants)) as pool:
+              list(pool.map(run, variants.items()))
+          PY
+          PYTHONPATH=. python -u probe.py

@@ -19,7 +19,7 @@ on:
         required: false
         default: ""
       sam_years:
-        description: "Archived SAM.gov fiscal years to read, e.g. 2021,2022 (blank = this one and the last)"
+        description: "Archived SAM.gov fiscal years to read, e.g. 2021,2022 (blank = the last six)"
         required: false
         default: ""
 
@@ -53,6 +53,8 @@ jobs:
           if [ -z "$RUN" ]; then echo "::error::no earlier run; dispatch this with a baseline"; exit 1; fi
           gh run download "$RUN" --name missing-awards --dir previous
       - name: Look for missing awards
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}   # reads only; for the higher rate limit
         run: |
           if [ -n "$BASELINE" ]; then FROM=(--baseline "$BASELINE"); else FROM=(--state previous/state.json); fi
           python -m usaspending_missing.run "${FROM[@]}" ${SAM_YEARS:+--sam-years "$SAM_YEARS"} --out out

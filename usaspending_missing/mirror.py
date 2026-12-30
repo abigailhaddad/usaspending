@@ -14,10 +14,20 @@ import datetime as dt
 import duckdb
 from huggingface_hub import HfApi
 
-from usaspending_digest import releases
+from usaspending_digest import releases, snapshot
 
 # A notice and the award it announces can differ by a few weeks.
 TWIN_DAYS = 45
+
+
+def connect(token: str | None) -> duckdb.DuckDBPyConnection:
+    """DuckDB, sending the token (if there is one) to huggingface.co only. The dataset is public, so a token isn't
+    required; it raises the rate limit."""
+    con = snapshot.connect()
+    if token:
+        con.execute("CREATE SECRET hugging_face (TYPE http, SCOPE 'https://huggingface.co/', BEARER_TOKEN '"
+                    + token.replace("'", "''") + "')")
+    return con
 
 
 def norm(column: str) -> str:
@@ -78,22 +88,43 @@ def twins(con: duckdb.DuckDBPyConnection, files: list[str], records: list[dict],
     return out
 
 
+def nearest(con: duckdb.DuckDBPyConnection, files: list[str], records: list[dict]) -> dict[str, str]:
+    """number -> the closest different number held by the same company (first word of the name), if it is at most two
+    characters away. Offices number in sequence, so a near number alone says little; it is there to be looked at."""
+    con.execute("CREATE OR REPLACE TEMP TABLE left_over (number VARCHAR, awardee VARCHAR)")
+    con.executemany("INSERT INTO left_over VALUES (?, ?)", [[r["number"], r["awardee"]] for r in records])
+    best: dict[str, tuple[int, str]] = {}
+    for f in files:
+        for number, distance, near in con.execute(f"""
+                WITH m AS (SELECT number, {first_word('awardee')} AS word FROM left_over),
+                     a AS (SELECT DISTINCT {norm('award_id_piid')} AS n, {first_word('recipient_name')} AS word
+                           FROM read_parquet('{f}')),
+                     near AS (SELECT number, damerau_levenshtein(n, number) AS distance, n
+                              FROM a JOIN m USING (word) WHERE word <> '' AND n <> number)
+                SELECT number, distance, min(n) FROM near WHERE distance <= 2 GROUP BY ALL""").fetchall():
+            best[number] = min(best.get(number, (3, "")), (distance, near))
+    return {number: near for number, (_, near) in best.items()}
+
+
 def removed(con: duckdb.DuckDBPyConnection, old: str, new: str, min_amount: float, source: str) -> dict[str, dict]:
     """number -> record, for each large award in one fiscal year's old copy with no row in its new copy. The award may
     still have rows in another year, or have come back under a changed key; the later lookups by number settle that."""
     rows = con.execute(f"""
         WITH was AS (SELECT contract_award_unique_key AS k, any_value(award_id_piid) AS piid,
                             any_value(recipient_name) AS awardee, any_value(awarding_office_name) AS office,
-                            any_value(awarding_sub_agency_name) AS sub_tier, min(action_date) AS d,
+                            any_value(awarding_office_code) AS office_code,
+                            any_value(awarding_sub_agency_name) AS sub_tier,
+                            any_value(awarding_agency_code) AS agency_code, min(action_date) AS d,
                             max(greatest(potential_total_value_of_award, total_dollars_obligated)) AS amount
                      FROM read_parquet('{old}') GROUP BY k HAVING amount >= {min_amount})
-        SELECT {norm('piid')}, awardee, office, sub_tier, d, amount
+        SELECT {norm('piid')}, awardee, office, office_code, sub_tier, agency_code, d, amount
         FROM was ANTI JOIN (SELECT contract_award_unique_key AS k FROM read_parquet('{new}')) USING (k)
         ORDER BY k""").fetchall()
     return {n: {"number": n, "candidates": [n], "kind": "removed", "awardee": awardee or "", "office": office or "",
-                "sub_tier": sub_tier or "", "award_date": d.isoformat(), "amount": amount, "source": source,
+                "office_code": office_code or "",
+                "sub_tier": sub_tier or "", "agency_code": agency_code or "", "award_date": d.isoformat(), "amount": amount, "source": source,
                 "note": ""}
-            for n, awardee, office, sub_tier, d, amount in rows}
+            for n, awardee, office, office_code, sub_tier, agency_code, d, amount in rows}
 
 
 def twin_years(records: list[dict], years: list[int]) -> list[int]:

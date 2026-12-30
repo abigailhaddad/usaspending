@@ -4,7 +4,8 @@ SAM.gov publishes one CSV per fiscal year of archived notices (over a gigabyte e
 are streamed and never written to disk. Contact columns are not kept.
 
 A record is a dict: number (the award number, as USAspending would write it), candidates (every number the notice
-could mean), kind ("announced" here, "removed" in mirror.py), awardee, office, sub_tier, award_date, amount, source, note.
+could mean), kind ("announced" here, "removed" in mirror.py), awardee, office, office_code, sub_tier, agency_code,
+award_date, amount, source, note.
 """
 from __future__ import annotations
 
@@ -26,8 +27,12 @@ MIN_AGE_DAYS = 90
 TYPE = "[ACDE-HJKMNPS-Z]"
 NUMBER = re.compile(rf"^[A-Z0-9]{{6}}(\d{{2}}){TYPE}([A-Z0-9]{{4,8}})$")
 TAIL = re.compile(rf"\d{{2}}{TYPE}[A-Z0-9]{{4}}$")
-# All zeros, or X's or a word standing in for a serial not yet known.
-PLACEHOLDER = re.compile(r"^[0X]+$|XX|00X$|MULT|ATTACH")
+# All zeros, 1234, or X's or a word standing in for a serial not yet known (its first letter can pass for the type).
+PLACEHOLDER = re.compile(r"^[0X]+$|^0*1234$|XX|00X$|ULT|TTACH|AR[I1][O0]")
+# A modification number run on to an award number.
+MODIFIED = re.compile(rf"^([A-Z0-9]{{6}}\d{{2}}{TYPE}[A-Z0-9]{{4,8}})P0\d{{4}}$")
+# CDC's own style, 200-2021-12345, is 75D30121C12345 (or a D) in FPDS and USAspending.
+CDC = re.compile(r"(?<![A-Z0-9])200-?20(\d{2})-?(\d{5})(?![A-Z0-9])")
 # Agencies whose contracts are left out of FPDS by law or waiver.
 INTELLIGENCE = ("NATIONAL GEOSPATIAL-INTELLIGENCE AGENCY", "DEFENSE INTELLIGENCE AGENCY", "NATIONAL SECURITY AGENCY",
                 "NATIONAL RECONNAISSANCE OFFICE", "CENTRAL INTELLIGENCE AGENCY",
@@ -57,21 +62,42 @@ def is_number(text: str, award_date: dt.date) -> bool:
     return bool(m) and not PLACEHOLDER.search(m[2]) and int(m[1]) <= award_date.year % 100 + 1
 
 
+def same_office(typed: str, office_code: str) -> bool:
+    """Is this typed prefix the office's code with characters lost, added or swapped?"""
+    def within(short: str, long: str) -> bool:
+        rest = iter(long)
+        return all(c in rest for c in short)
+    return typed != office_code and (sorted(typed) == sorted(office_code) or len(typed) >= 3 and within(typed, office_code)
+                                     or bool(office_code) and within(office_code, typed))
+
+
+def reoffice(number: str, office_code: str) -> list[str]:
+    """The number with the notice's own office code in place of a slip of it."""
+    tail = TAIL.search(number)
+    if not tail or number.startswith(office_code) or not same_office(number[:tail.start()], office_code):
+        return []
+    return [office_code + tail[0]]
+
+
 def candidates(typed: str, office_code: str) -> list[str]:
     """Every award number a notice's free-text field could mean, as typed first, then with common slips mended:
-    letter O or I for a digit, an office code that lost or gained a character (the notice carries its own), an extra zero
-    in the serial, and an order number run on to its vehicle's."""
+    a modification or order number run on to it, letter O or I for a digit, an office code with characters lost, added
+    or swapped (the notice carries its own), an extra zero in the serial, and CDC's own style of number."""
     typed = typed.upper()
     parts = [re.sub(r"[^A-Z0-9]", "", p) for p in re.split(r"[,;/&\s:()#]+", typed)]
-    out = [p for p in parts if 8 <= len(p) <= 17 and sum(c.isdigit() for c in p) >= 4]
     whole = re.sub(r"[^A-Z0-9]", "", typed)   # typed with spaces: "ABC123 24 C 0001"
-    if 11 <= len(whole) <= 17:
-        out.append(whole)
+    out = [p for p in (MODIFIED.sub(r"\1", p) for p in parts) if 8 <= len(p) <= 17 and sum(c.isdigit() for c in p) >= 4]
+    out += [p for p in [MODIFIED.sub(r"\1", whole)] if 11 <= len(p) <= 17]
     out += [p[:6] + p[6:].replace("O", "0").replace("I", "1") for p in out]
-    out += [office_code + TAIL.search(p)[0] for p in out if not NUMBER.match(p) and TAIL.search(p)]
+    out += [n for p in out for n in reoffice(p, office_code)]
     out += [p[:9] + p[10:] for p in out if len(p) == 14 and p[9] == "0"]
     out += [p[:13] for p in out if len(p) == 17]
+    out += [f"75D301{m[1]}{letter}{m[2]}" for m in CDC.finditer(typed) for letter in "CD"]
     return list(dict.fromkeys(out))
+
+
+def link(row: dict) -> str:
+    return f"https://sam.gov/opp/{row['NoticeId']}/view"
 
 
 def record(row: dict, min_amount: float, today: dt.date) -> dict | None:
@@ -86,8 +112,9 @@ def record(row: dict, min_amount: float, today: dt.date) -> dict | None:
     if not usable:
         return None
     return {"number": usable[0], "candidates": named, "kind": "announced", "awardee": row["Awardee"].strip(),
-            "office": row["Office"], "sub_tier": row["Sub-Tier"], "award_date": award_date.isoformat(),
-            "amount": amount(row["Award$"]), "source": f"https://sam.gov/opp/{row['NoticeId']}/view",
+            "office": row["Office"], "office_code": row["AAC Code"].upper(), "sub_tier": row["Sub-Tier"],
+            "agency_code": row["CGAC"],
+            "award_date": award_date.isoformat(), "amount": amount(row["Award$"]), "source": link(row),
             "note": "" if usable[0] == named[0] else f"typed as {row['AwardNumber'].strip()}"}
 
 

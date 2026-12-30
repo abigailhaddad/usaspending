@@ -24,7 +24,6 @@ jobs:
         run: |
           cat > probe.py <<'PY'
           import datetime, time
-          from concurrent.futures import ThreadPoolExecutor
           from usaspending_archive import recent
 
           full = recent.request_body("Assistance", 2027, datetime.date.today())
@@ -58,7 +57,9 @@ jobs:
                   result = f"error: {e}"
               print(f"RESULT {name}: {result} after {(time.time() - began) / 60:.1f} min", flush=True)
 
-          with ThreadPoolExecutor(len(variants)) as pool:
-              list(pool.map(run, variants.items()))
+          # One at a time: six at once were all refused with 403.
+          for name in ["dec", "oct", "F-codes"]:
+              run((name, variants[name]))
+              time.sleep(60)
           PY
           PYTHONPATH=. python -u probe.py

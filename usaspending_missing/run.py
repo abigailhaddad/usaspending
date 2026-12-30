@@ -6,10 +6,11 @@
 1. SAM.gov award notices of --min-amount or more (notices.py), plus awards in an earlier copy of a mirror file and not
    in the present one (mirror.py), plus everything still open in --state.
 2. Drop each one the mirror has, then each one the USAspending API has.
-3. Set aside the rest that have a likely explanation (set_aside and signed_elsewhere below): a notice for several
-   companies at once, an office that mostly doesn't report, or another award that looks like the one meant.
+3. Set aside the rest that have a likely explanation (set_aside, signed_elsewhere and announced_again below): a notice
+   for several companies at once, an office that mostly doesn't report, another award that looks like the one meant, or
+   a purchase that was cancelled or awarded again.
 4. Look up what else the public files say about each one left (evidence.py, accounts.py, FPDS) and write the report
-   (report.py). None of that changes the list. Only counts are printed.
+   (report.py). Only counts are printed.
 """
 from __future__ import annotations
 
@@ -85,6 +86,13 @@ def signed_elsewhere(r: dict, named: set[str]) -> str:
     return f"same company, office and type within {lookups.SIGNED_DAYS} days: {alike}"
 
 
+def announced_again(r: dict) -> str:
+    """The same, from other notices for the same purchase."""
+    if r["cancelled"]:
+        return f"a later notice for the same purchase reports a cancellation or termination: {r['cancelled']}"
+    return f"same purchase, company and amount announced as {r['same_award']}" if r["same_award"] else ""
+
+
 def sort_out(records: list[dict], reasons: dict[str, str]) -> tuple[list[dict], list[dict]]:
     """(kept, set aside with the reason as its note)."""
     return ([r for r in records if not reasons[r["number"]]],
@@ -131,12 +139,15 @@ def main(argv=None) -> None:
     left = [{**r, "in_fpds": lookups.in_fpds(r["number"])} for r in left]
     missing, more = sort_out(left, {r["number"]: "" if r["in_fpds"] else signed_elsewhere(r, set(named)) for r in left})
     aside += more
+    seen = evidence.other_notices(urls, missing)
+    missing = [{**r, **seen[r["number"]]} for r in missing]
+    missing, more = sort_out(missing, {r["number"]: announced_again(r) for r in missing})
+    aside += more
 
     known = state["missing"]
     closest = mirror.nearest(con, [files[y] for y in mirror.twin_years(missing, years)], missing) if missing else {}
-    seen = evidence.mentions(urls, {r["number"] for r in missing})
     rates = evidence.office_rates(set(named), {r["number"] for r in missing})
-    missing = [{**r, **seen[r["number"]], **rates.get(r["number"][:6], {}),
+    missing = [{**r, **rates.get(r["number"][:6], {}),
                 "near_number": closest.get(r["number"], ""),
                 "order_in_fpds": lookups.order_in_fpds(r["number"]),
                 **{k: known[r["number"]][k] if r["number"] in known else new

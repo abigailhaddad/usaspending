@@ -7,7 +7,8 @@ import json
 from pathlib import Path
 
 COLUMNS = ["number", "status", "kind", "first_reported", "amount", "award_date", "awardee", "sub_tier", "office",
-           "note", "source", "in_fpds", "order_in_fpds", "notices", "modification", "order", "near_number",
+           "note", "source", "in_fpds", "order_in_fpds", "notices", "modification", "order",
+           "same_award", "cancelled", "later_award", "near_number",
            "account_rows", "account_checked", "office_announced", "office_missing", "others_missing_pct", "office_p"]
 LISTS = ("account_rows", "account_checked")
 INTRO = ("Large federal contract awards that were announced on SAM.gov, or were in an earlier copy of USAspending's "
@@ -24,7 +25,7 @@ def facts(r: dict) -> list[str]:
     """What else the public files show about one award, in the order of awards.csv."""
     out = [f"printed in {r['notices']} SAM.gov notices"]
     out += ["an order under it is in FPDS"] if r["order_in_fpds"] else []
-    out += [f"[{kind}]({r[kind]})" for kind in ("modification", "order") if r[kind]]
+    out += [f"[{kind.replace('_', ' ')}]({r[kind]})" for kind in ("modification", "order", "later_award") if r[kind]]
     out += [f"account spending in FY {years(r['account_rows'])}"] if r["account_rows"] else []
     return out + ([r["note"]] if r["note"] else [])
 

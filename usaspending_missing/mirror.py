@@ -123,7 +123,7 @@ def removed(con: duckdb.DuckDBPyConnection, old: str, new: str, min_amount: floa
     return {n: {"number": n, "candidates": [n], "kind": "removed", "awardee": awardee or "", "office": office or "",
                 "office_code": office_code or "",
                 "sub_tier": sub_tier or "", "agency_code": agency_code or "", "award_date": d.isoformat(), "amount": amount, "source": source,
-                "note": ""}
+                "note": "", "posted": "", "procurement": []}
             for n, awardee, office, office_code, sub_tier, agency_code, d, amount in rows}
 
 

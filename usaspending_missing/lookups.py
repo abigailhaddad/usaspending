@@ -11,6 +11,8 @@ import requests
 
 from usaspending_archive.recent import AWARD_TYPES
 
+from .notices import company
+
 API = "https://api.usaspending.gov/api/v2/search/spending_by_award/"
 FPDS = "https://www.fpds.gov/ezsearch/FEEDS/ATOM"
 FPDS_NS = {"a": "http://www.w3.org/2005/Atom", "f": "https://www.fpds.gov/FPDS"}
@@ -78,17 +80,11 @@ def order_in_fpds(number: str) -> bool:
     return bool(own_numbers(feed(f'REF_IDV_PIID:"{number}"')))
 
 
-def vendor_words(awardee: str) -> str:
-    """The first two words of a company name, as FPDS's vendor search takes them."""
-    words = re.sub(r"[^A-Z0-9 &]", " ", re.sub(r"^THE ", "", awardee.upper())).split()
-    return " ".join(words[:2])
-
-
 def others_signed(record: dict) -> set[str]:
     """New awards FPDS shows to the same company, from the same office, of the same type (the letter in the number),
     signed within SIGNED_DAYS of this one."""
     day, span = dt.date.fromisoformat(record["award_date"]), dt.timedelta(days=SIGNED_DAYS)
-    query = (f'VENDOR_NAME:"{vendor_words(record["awardee"])}" CONTRACTING_OFFICE_ID:"{record["office_code"]}" '
+    query = (f'VENDOR_NAME:"{company(record["awardee"])}" CONTRACTING_OFFICE_ID:"{record["office_code"]}" '
              f'SIGNED_DATE:[{day - span:%Y/%m/%d},{day + span:%Y/%m/%d}] MODIFICATION_NUMBER:"0"')
     out, start, more = set(), 0, True
     while more:

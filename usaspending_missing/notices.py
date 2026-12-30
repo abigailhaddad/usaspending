@@ -5,7 +5,7 @@ are streamed and never written to disk. Contact columns are not kept.
 
 A record is a dict: number (the award number, as USAspending would write it), candidates (every number the notice
 could mean), kind ("announced" here, "removed" in mirror.py), awardee, office, office_code, sub_tier, agency_code,
-award_date, amount, source, note.
+award_date, amount, source, note, posted, procurement (keys that tie it to other notices, see procurement below).
 """
 from __future__ import annotations
 
@@ -100,6 +100,19 @@ def link(row: dict) -> str:
     return f"https://sam.gov/opp/{row['NoticeId']}/view"
 
 
+def procurement(row: dict) -> list[str]:
+    """What ties a notice to the others about the same purchase: its solicitation number, and its title within its
+    office (many notices repeat the award number where the solicitation's goes). Short ones say too little."""
+    solicitation, title = (re.sub(r"[^A-Z0-9]", "", row[c].upper()) for c in ("Sol#", "Title"))
+    return ([f"solicitation {solicitation}"] if len(solicitation) >= 8 else []) + (
+        [f"title {row['AAC Code'].upper()} {title}"] if len(title) >= 20 else [])
+
+
+def company(awardee: str) -> str:
+    """The first two words of a company name: what is left when addresses and suffixes vary."""
+    return " ".join(re.sub(r"[^A-Z0-9 &]", " ", re.sub(r"^THE ", "", awardee.upper())).split()[:2])
+
+
 def record(row: dict, min_amount: float, today: dt.date) -> dict | None:
     """One notice as a record, or None if it is small, recent, an intelligence agency's or names no usable number."""
     if amount(row["Award$"]) < min_amount or not row["AwardDate"]:
@@ -115,6 +128,7 @@ def record(row: dict, min_amount: float, today: dt.date) -> dict | None:
             "office": row["Office"], "office_code": row["AAC Code"].upper(), "sub_tier": row["Sub-Tier"],
             "agency_code": row["CGAC"],
             "award_date": award_date.isoformat(), "amount": amount(row["Award$"]), "source": link(row),
+            "posted": row["PostedDate"][:10], "procurement": procurement(row),
             "note": "" if usable[0] == named[0] else f"typed as {row['AwardNumber'].strip()}"}
 
 

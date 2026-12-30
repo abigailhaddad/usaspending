@@ -16,14 +16,16 @@ ROOT = Path(__file__).resolve().parents[1]
 TODAY = dt.date(2026, 12, 30)
 ROW = {"NoticeId": "n1", "Sub-Tier": "DEPT OF EXAMPLES", "Office": "EXAMPLE OFFICE", "AAC Code": "ZZ1234",
        "AwardNumber": "ZZ1234-26-C-0007", "AwardDate": "2026-03-02", "Award$": "$30,000,000.00",
-       "Awardee": "Example Widgets LLC Springfield", "CGAC": "099", "Title": "Widgets", "Sol#": "ZZ1234-26-R-0001",
+       "Awardee": "Example Widgets LLC Springfield", "CGAC": "099", "Title": "Widgets for the example depot", "PostedDate": "2026-03-05 10:00:00", "Sol#": "ZZ1234-26-R-0001",
        "Description": ""}
 
 
 def rec(number="ZZ123426C0007", **changes):
     return {"number": number, "candidates": [number], "kind": "announced", "awardee": "Example Widgets LLC Springfield",
             "office": "EXAMPLE OFFICE", "office_code": "ZZ1234", "sub_tier": "DEPT OF EXAMPLES", "agency_code": "099", "award_date": "2026-03-02", "amount": 30e6,
-            "source": "https://sam.gov/opp/n1/view", "note": "", **changes}
+            "source": "https://sam.gov/opp/n1/view", "note": "",
+            "posted": "2026-03-05", "procurement": ["solicitation ZZ123426R0001",
+                                                    "title ZZ1234 WIDGETSFORTHEEXAMPLEDEPOT"], **changes}
 
 
 def parquet(path, rows):
@@ -130,7 +132,7 @@ def test_removed_finds_large_awards_with_no_row_left(tmp_path):
                          ("ZZ123426C0003", "C", "2026-01-03", 9e3))
     old, new = parquet(tmp_path / "old.parquet", [keep, gone, small]), parquet(tmp_path / "new.parquet", [keep])
     out = mirror.removed(duckdb.connect(), old, new, 25e6, "url")
-    assert out == {"ZZ123426C0002": rec("ZZ123426C0002", kind="removed", awardee="B", award_date="2026-01-02",
+    assert out == {"ZZ123426C0002": rec("ZZ123426C0002", kind="removed", awardee="B", award_date="2026-01-02", posted="", procurement=[],
                                         amount=9e7, source="url")}
 
 
@@ -161,12 +163,34 @@ def test_what_a_notice_shows(change, modification, order):
         "ZZ123426C0007": {"modification": modification, "order": order}}
 
 
-def test_mentions_count_each_notice_once(monkeypatch):
+def test_other_notices_count_each_notice_once(monkeypatch):
     rows = [ROW, ROW, {**ROW, "NoticeId": "n2", "AwardNumber": "", "Description": "see ZZ123426C0007 P00002"},
-            {**ROW, "NoticeId": "n3", "AwardNumber": "ZZ123426C0008"}]
+            {**ROW, "NoticeId": "n3", "PostedDate": "2026-07-01", "AwardNumber": "ZZ123426C0055", "Award$": "1"}]
     monkeypatch.setattr(notices, "stream", lambda url: rows)
-    assert evidence.mentions(["a", "b"], {"ZZ123426C0007"}) == {
-        "ZZ123426C0007": {"notices": 2, "modification": "https://sam.gov/opp/n2/view", "order": ""}}
+    assert evidence.other_notices(["a", "b"], [rec()]) == {"ZZ123426C0007": {
+        "notices": 2, "modification": "https://sam.gov/opp/n2/view", "order": "", "same_award": "", "cancelled": "",
+        "later_award": "https://sam.gov/opp/n3/view"}}
+
+
+LATER = {"PostedDate": "2026-07-01 09:00:00", "AwardNumber": "", "Award$": "", "Awardee": ""}
+
+
+@pytest.mark.parametrize("change,shown", [
+    ({}, set()),                                                                                    # its own notice
+    ({"AwardNumber": "ZZ123427C0002"}, {"same_award"}),                                             # same day
+    ({"AwardNumber": "ZZ123427C0002", "PostedDate": "2026-07-01"}, {"same_award", "later_award"}),
+    ({"AwardNumber": "ZZ123427C0002", "PostedDate": "2026-07-01", "Awardee": "Other Firm"}, {"later_award"}),
+    ({**LATER, "Title": "CANCELLED - Widgets"}, {"cancelled"}),
+    ({**LATER, "Description": "This requirement has been\ncanceled."}, {"cancelled"}),
+    ({**LATER, "Description": "The Government may cancel; if terminated, a determination follows."}, set()),
+    ({**LATER, "PostedDate": "2026-01-01", "Title": "CANCELLED - Widgets"}, set()),                  # before the award
+])
+def test_what_a_notice_for_the_same_purchase_shows(change, shown):
+    assert set(evidence.read_related({**ROW, **change}, rec())) == shown
+
+
+def test_a_short_title_or_solicitation_ties_nothing():
+    assert notices.procurement({**ROW, "Title": "Widgets", "Sol#": "N/A"}) == []
 
 
 def test_upper_tail_is_fishers_exact_test():
@@ -294,9 +318,10 @@ def test_an_office_that_mostly_does_not_report():
 
 # ── a whole run ──────────────────────────────────────────────────────────
 
-GONE, STILL, BACK, IN_API, TYPO, TWIN, STRANGER, NEW, ELSEWHERE = (
+GONE, STILL, BACK, IN_API, TYPO, TWIN, STRANGER, NEW, ELSEWHERE, AGAIN, AGAIN2 = (
     "ZZ123426C0001", "ZZ123426C0002", "ZZ123426C0003", "ZZ123426C0004", "ZZ123426C0050", "ZZ123426C0051",
-    "YY999926C0001", "ZZ123426C0006", "ZZ123426C0060")
+    "YY999926C0001", "ZZ123426C0006", "ZZ123426C0060",
+    "ZZ123426C0070", "ZZ123426C0081")
 
 
 @pytest.fixture
@@ -306,14 +331,17 @@ def world(tmp_path, monkeypatch):
               "new": [(BACK, "Back Co", "2026-01-01", 9e7), (TWIN, "Twin Co", "2026-03-01", 30e6)]}
     for commit, rows in copies.items():
         parquet(tmp_path / f"{commit}.parquet", rows)
+    # one purchase each, except AGAIN, which was announced under two numbers
     announced = [(BACK, "Back Co"), (IN_API, "Api Co"), (TYPO, "Twin Co"), (STRANGER, "Far Co"), (NEW, "New Co"),
-                 (ELSEWHERE, "Else Co")]
+                 (ELSEWHERE, "Else Co"), (AGAIN, "Again Co"), (AGAIN2, "Again Co")]
     monkeypatch.setattr(run.releases, "manifest_now", lambda: {"contracts/2026/All": {}, "contracts/2026/097": {}})
     monkeypatch.setattr(run.releases, "file_url", lambda product, fy, commit: str(tmp_path / f"{commit}.parquet"))
     monkeypatch.setattr(mirror, "connect", lambda token: duckdb.connect())
     monkeypatch.setattr(mirror, "head", lambda: "new")
     monkeypatch.setattr(mirror, "copies_at", lambda commit, years: {2026: commit})
-    monkeypatch.setattr(notices, "stream", lambda url: [{**ROW, "AwardNumber": n, "Awardee": who} for n, who in announced])
+    monkeypatch.setattr(notices, "stream", lambda url: [
+        {**ROW, "AwardNumber": n, "Awardee": who, "Title": f"Widgets for the {who} depot", "Sol#": n}
+        for n, who in announced])
     monkeypatch.setattr(lookups, "in_usaspending", lambda numbers, today: {IN_API} & set(numbers))
     monkeypatch.setattr(lookups, "in_fpds", lambda number: number == NEW)
     monkeypatch.setattr(lookups, "others_signed", lambda r: {"YY999925C1111", "ZZ123426C0099"} if r["number"] == ELSEWHERE else {NEW})
@@ -329,11 +357,13 @@ def test_a_run_from_a_baseline(world, capsys):
     rows = {r["number"]: r for r in csv.DictReader(open(world / "out" / "awards.csv"))}
     assert {n: (r["status"], r["kind"], r["in_fpds"]) for n, r in rows.items()} == {
         GONE: ("missing", "removed", "False"), NEW: ("in FPDS only", "announced", "True"),
+        AGAIN: ("set aside", "announced", "False"), AGAIN2: ("set aside", "announced", "False"),
         ELSEWHERE: ("set aside", "announced", "False"), TYPO: ("set aside", "announced", ""), STRANGER: ("set aside", "announced", "")}
+    assert rows[AGAIN]["note"] == f"same purchase, company and amount announced as {AGAIN2}"
     assert rows[ELSEWHERE]["note"] == "same company, office and type within 60 days: ZZ123426C0099"
     assert rows[TYPO]["note"] == f"probably {TWIN}" and rows[STRANGER]["note"] == run.NO_OFFICE
     assert (rows[GONE]["account_rows"], rows[GONE]["notices"], rows[NEW]["notices"]) == ("2026", "0", "1")
-    assert (rows[NEW]["office_announced"], rows[NEW]["office_missing"]) == ("5", "1")
+    assert (rows[NEW]["office_announced"], rows[NEW]["office_missing"]) == ("7", "1")
     state = json.loads((world / "out" / "state.json").read_text())
     assert state["commit"] == "new" and set(state["missing"]) == {GONE, NEW}
     printed = capsys.readouterr().out

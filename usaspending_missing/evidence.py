@@ -1,8 +1,12 @@
 """What else the public files say about each missing number. Each function fills columns of awards.csv by a rule fixed
-here; none of them changes which awards are listed.
+here. Only same_award and cancelled change what is listed: run.py sets those awards aside.
 
-  mentions       notices, modification, order    how many SAM.gov notices print the number, and the first that prints
+  other_notices  notices, modification, order    how many SAM.gov notices print the number, and the first that prints
                                                  a modification number next to it or names an order under it
+                 same_award                      another number announced for the same purchase, company and amount
+                 cancelled, later_award          the first later notice for the same purchase that reports a
+                                                 cancellation or termination (perhaps of a replacement contract),
+                                                 or that announces an award under another number
   office_rates   office_announced, office_missing, others_missing_pct, office_p
 """
 from __future__ import annotations
@@ -18,6 +22,10 @@ TEXT_COLUMNS = ("Title", "Sol#", "AwardNumber", "Description")
 PRINTED = re.compile(rf"(?<![A-Z0-9])[A-Z0-9]{{6}}[- ]?\d{{2}}[- ]?{notices.TYPE}[- ]?[A-Z0-9]{{4,8}}(?=(?:P0\d{{4}})?(?![A-Z0-9]))")
 MODIFICATION = re.compile(r"(?:^|[^A-Z0-9])P0\d{4}(?![A-Z0-9])")
 NEAR_CHARACTERS = 100
+ENDED = r"(?:CANCEL+ED|RESCINDED|WITHDRAWN|TERMINATED)"
+# Plain statements only: solicitations are full of terms about what happens if one is cancelled.
+CANCELLED_TITLE = re.compile(rf"\b(?:{ENDED}|CANCEL+ATION)\b")
+CANCELLED_TEXT = re.compile(rf"\b(?:HAS BEEN|HAVE BEEN|IS|WAS|IS BEING|HEREBY)(?: HEREBY)? {ENDED}\b")
 # An office is compared with the rest only if it announced this many large awards.
 MIN_ANNOUNCED = 20
 
@@ -51,18 +59,44 @@ def read_notice(row: dict, wanted: set[str]) -> dict[str, dict]:
     return out
 
 
-def mentions(urls: list[str], wanted: set[str]) -> dict[str, dict]:
-    """number -> its three columns, from a second pass over the SAM.gov files. A notice in two files counts once."""
+def read_related(row: dict, record: dict) -> dict[str, str]:
+    """What a notice for the same purchase shows about one record: any of the last three columns of other_notices."""
+    out: dict[str, str] = {}
+    typed = notices.candidates(row["AwardNumber"], row["AAC Code"].upper())
+    another = next((n for n in typed if notices.NUMBER.match(n)), "") if not set(typed) & set(record["candidates"]) else ""
+    if another and (notices.company(row["Awardee"]), notices.amount(row["Award$"])) == (
+            notices.company(record["awardee"]), record["amount"]):
+        out["same_award"] = another
+    if row["PostedDate"][:10] > record["posted"]:
+        text = re.sub(r"\s+", " ", row["Description"].upper())
+        if CANCELLED_TITLE.search(row["Title"].upper()) or CANCELLED_TEXT.search(text):
+            out["cancelled"] = notices.link(row)
+        if another:
+            out["later_award"] = notices.link(row)
+    return out
+
+
+def other_notices(urls: list[str], records: list[dict]) -> dict[str, dict]:
+    """number -> its columns, from a second pass over the SAM.gov files. A notice in two files counts once."""
+    wanted = {r["number"] for r in records}
     ids: dict[str, set] = {n: set() for n in wanted}
-    first: dict[str, dict] = {n: {"modification": "", "order": ""} for n in wanted}
+    out: dict[str, dict] = {n: dict.fromkeys(("modification", "order", "same_award", "cancelled", "later_award"), "")
+                            for n in wanted}
+    purchase: dict[str, list[dict]] = {}
+    for r in records:
+        for key in r["procurement"]:
+            purchase.setdefault(key, []).append(r)
     for url in urls:
         for row in notices.stream(url):
             for number, seen in read_notice(row, wanted).items():
                 ids[number].add(row["NoticeId"])
-                for kind, link in first[number].items():
-                    if seen[kind] and not link:
-                        first[number][kind] = notices.link(row)
-    return {n: {"notices": len(ids[n]), **first[n]} for n in wanted}
+                for kind in seen:
+                    out[number][kind] = out[number][kind] or (notices.link(row) if seen[kind] else "")
+            for key in notices.procurement(row):
+                for r in purchase.get(key, []):
+                    for kind, found in read_related(row, r).items():
+                        out[r["number"]][kind] = out[r["number"]][kind] or found
+    return {n: {"notices": len(ids[n]), **out[n]} for n in wanted}
 
 
 def upper_tail(k: int, n: int, others_k: int, others_n: int) -> float:

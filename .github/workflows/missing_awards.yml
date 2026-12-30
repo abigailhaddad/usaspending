@@ -1,0 +1,64 @@
+name: Missing awards
+
+# Large contract awards announced on SAM.gov, or in an earlier copy of the archive, that USAspending doesn't have now
+# (usaspending_missing/). Monthly, on the 25th: the archive's cycle usually reaches the mirror before then.
+#
+# Nothing is committed and the log prints only counts. The report, the full list and the state for the next run are
+# one artifact, missing-awards.
+#
+# Each run starts from the last successful run's artifact and fails if there is none. For the first run, or after a gap
+# of more than 90 days, dispatch it with a baseline: a commit of the Hugging Face dataset to count removals from.
+
+on:
+  schedule:
+    - cron: "17 9 25 * *"
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: "Start over from this Hugging Face dataset commit (blank = carry on from the last run)"
+        required: false
+        default: ""
+      sam_years:
+        description: "Archived SAM.gov fiscal years to read, e.g. 2021,2022 (blank = this one and the last)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read     # download the last run's artifact
+
+concurrency:
+  group: missing-awards
+  cancel-in-progress: false
+
+jobs:
+  missing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      BASELINE: ${{ inputs.baseline }}
+      SAM_YEARS: ${{ inputs.sam_years }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Get the last run's state
+        if: inputs.baseline == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN=$(gh run list --workflow missing_awards.yml --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          if [ -z "$RUN" ]; then echo "::error::no earlier run; dispatch this with a baseline"; exit 1; fi
+          gh run download "$RUN" --name missing-awards --dir previous
+      - name: Look for missing awards
+        run: |
+          if [ -n "$BASELINE" ]; then FROM=(--baseline "$BASELINE"); else FROM=(--state previous/state.json); fi
+          python -m usaspending_missing.run "${FROM[@]}" ${SAM_YEARS:+--sam-years "$SAM_YEARS"} --out out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: missing-awards
+          path: out/
+          retention-days: 90
+          if-no-files-found: error

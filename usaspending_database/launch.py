@@ -1,5 +1,10 @@
-"""Start speedtest.py or build.py as a Hugging Face Job."""
+"""Start speedtest.py or build.py as a Hugging Face Job.
+
+Mode auto (the daily schedule) runs the speed test and, the first time it is fast enough, starts the full build.
+It starts that build only once for each dump. A failed build is restarted by hand with mode=build.
+"""
 import os
+import re
 import subprocess
 import sys
 import time
@@ -11,28 +16,85 @@ MODES = {'speedtest': ('speedtest.py', 'cpu-basic', '30m'),
          'check': ('build.py', 'cpu-basic', '15m'),
          'build': ('build.py', 'cpu-xl', '16h')}
 
-mode = os.environ['MODE']
-script, flavor, timeout = MODES[mode]
-sha = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
-repo = 'https://github.com/' + os.environ['GITHUB_REPOSITORY']
-setup = ('apt-get update -qq && apt-get install -qq -y git postgresql-client >/dev/null && '
-         'pip install -q huggingface_hub==2.8.0 pyarrow duckdb && '
-         f'git clone -q {repo} /tmp/code && git -C /tmp/code checkout -q {sha} && '
-         f'python -u /tmp/code/usaspending_database/{script}')
+MAIN = 'abigailhaddad/usaspending-database'
+MIN_MB_PER_SECOND = 8  # the same floor build.py stops itself at
+# seconds to follow a job's log. A full run outlasts a GitHub job, so watch its start only; mode=status reads it later.
+WATCH_SECONDS = {'speedtest': 40 * 60, 'check': 40 * 60, 'build': 15 * 60}
 
-api = HfApi(token=os.environ['HF_TOKEN'])
-job = api.run_job(image='python:3.12', command=['bash', '-c', setup],
-                  env={'DUMP_URL': os.environ['DUMP_URL'], 'MINUTES': '20',
-                       'CHECK_ONLY': str(mode == 'check').lower()},
-                  secrets={} if mode == 'speedtest' else {'HF_TOKEN': os.environ['HF_TOKEN']},
-                  flavor=flavor, timeout=timeout)
-print('job id', job.id, job.url, flush=True)
 
-# A full run outlasts a GitHub job, so watch the start only; mode=status reads it later.
-deadline = time.time() + (15 * 60 if mode == 'build' else 40 * 60)
-while (stage := str(api.inspect_job(job_id=job.id).status.stage)) in ('SCHEDULING', 'RUNNING') and time.time() < deadline:
-    time.sleep(30)
-for line in api.fetch_job_logs(job_id=job.id):
-    print(line)
-print('stage:', stage)
-sys.exit(1 if stage in ('ERROR', 'CANCELED') else 0)
+def start_job(api, mode):
+    script, flavor, timeout = MODES[mode]
+    sha = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
+    repo = 'https://github.com/' + os.environ['GITHUB_REPOSITORY']
+    setup = ('apt-get update -qq && apt-get install -qq -y git postgresql-client >/dev/null && '
+             'pip install -q huggingface_hub==2.8.0 pyarrow duckdb && '
+             f'git clone -q {repo} /tmp/code && git -C /tmp/code checkout -q {sha} && '
+             f'python -u /tmp/code/usaspending_database/{script}')
+    job = api.run_job(image='python:3.12', command=['bash', '-c', setup],
+                      env={'DUMP_URL': os.environ['DUMP_URL'], 'MINUTES': '20',
+                           'CHECK_ONLY': str(mode == 'check').lower()},
+                      secrets={} if mode == 'speedtest' else {'HF_TOKEN': os.environ['HF_TOKEN']},
+                      flavor=flavor, timeout=timeout)
+    print('job id', job.id, job.url, flush=True)
+    return job
+
+
+def watch_job(api, job, seconds):
+    deadline = time.time() + seconds
+    while (stage := str(api.inspect_job(job_id=job.id).status.stage)) in ('SCHEDULING', 'RUNNING') and time.time() < deadline:
+        time.sleep(30)
+    lines = list(api.fetch_job_logs(job_id=job.id))
+    for line in lines:
+        print(line)
+    print('stage:', stage)
+    return stage, lines
+
+
+def final_speed(lines):
+    speeds = [float(match[1]) for line in lines if (match := re.search(r'([\d.]+) MB/s', line))]
+    if not speeds:
+        sys.exit('the speed test printed no speed')
+    return speeds[-1]
+
+
+def build_marker():
+    return f"_started/{os.environ['DUMP_URL'].rsplit('/', 1)[1]}.txt"
+
+
+def run_mode(api, mode):
+    job = start_job(api, mode)
+    if mode == 'build':
+        api.upload_file(repo_id=MAIN, repo_type='dataset', path_in_repo=build_marker(),
+                        path_or_fileobj=job.id.encode())
+    stage, lines = watch_job(api, job, WATCH_SECONDS[mode])
+    if stage in ('ERROR', 'CANCELED'):
+        sys.exit(1)
+    return stage, lines
+
+
+def run_auto(api):
+    if api.file_exists(MAIN, build_marker(), repo_type='dataset'):
+        print('a full run was already started for this dump; nothing to do')
+        return
+    stage, lines = run_mode(api, 'speedtest')
+    if stage != 'COMPLETED':
+        sys.exit(f'the speed test did not finish: {stage}')
+    speed = final_speed(lines)
+    if speed < MIN_MB_PER_SECOND:
+        print(f'{speed} MB/s is under {MIN_MB_PER_SECOND}; not starting the full run')
+        return
+    print(f'{speed} MB/s; starting the full run')
+    run_mode(api, 'build')
+
+
+def main():
+    api = HfApi(token=os.environ['HF_TOKEN'])
+    mode = os.environ['MODE']
+    if mode == 'auto':
+        run_auto(api)
+    else:
+        run_mode(api, mode)
+
+
+if __name__ == '__main__':
+    main()

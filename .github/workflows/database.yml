@@ -1,17 +1,20 @@
 name: USAspending database dump
 
-# Manual. Runs on Hugging Face Jobs, billed to the HF account. See usaspending_database/.
+# Daily at 00:17 UTC in mode auto, or by hand. Runs on Hugging Face Jobs, billed to the HF account. See usaspending_database/.
+#   auto       speedtest, then start the build once if the download is fast enough
 #   speedtest  read the dump for 20 minutes and print the speed (cpu-basic)
 #   check      confirm the token and make the public dataset (cpu-basic)
 #   build      the full run (cpu-xl, $1/hour, stops itself after 16 hours or if the download is slow)
 #   status     print the log of a job started earlier
 
 on:
+  schedule:
+    - cron: '17 0 * * *'
   workflow_dispatch:
     inputs:
       mode:
         type: choice
-        options: [speedtest, check, build, status]
+        options: [auto, speedtest, check, build, status]
         default: speedtest
       url:
         description: "Dump to read"
@@ -24,13 +27,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: database-${{ inputs.mode }}
+  group: database-${{ inputs.mode || 'auto' }}
   cancel-in-progress: false
 
 jobs:
   database:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,8 +43,8 @@ jobs:
       - name: Hugging Face job
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          MODE: ${{ inputs.mode }}
-          DUMP_URL: ${{ inputs.url }}
+          MODE: ${{ inputs.mode || 'auto' }}
+          DUMP_URL: ${{ inputs.url || 'https://files.usaspending.gov/database_download/usaspending-db_20261106.zip' }}
           JOB_ID: ${{ inputs.job_id }}
         run: |
           if [ "$MODE" = status ]; then

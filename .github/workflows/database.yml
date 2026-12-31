@@ -17,8 +17,8 @@ on:
         options: [auto, speedtest, check, build, status]
         default: speedtest
       url:
-        description: "Dump to read"
-        default: "https://files.usaspending.gov/database_download/usaspending-db_20261106.zip"
+        description: "Dump to read. Empty means the newest full dump."
+        default: ""
       job_id:
         description: "For status"
         default: ""
@@ -44,7 +44,7 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           MODE: ${{ inputs.mode || 'auto' }}
-          DUMP_URL: ${{ inputs.url || 'https://files.usaspending.gov/database_download/usaspending-db_20261106.zip' }}
+          DUMP_URL: ${{ inputs.url }}
           JOB_ID: ${{ inputs.job_id }}
         run: |
           if [ "$MODE" = status ]; then

@@ -1,13 +1,16 @@
 """Start speedtest.py or build.py as a Hugging Face Job.
 
 Mode auto (the daily schedule) runs the speed test and, the first time it is fast enough, starts the full build.
-It starts that build only once for each dump. A failed build is restarted by hand with mode=build.
+It starts a full run only once, because the budget covers one. A failed build is restarted by hand with mode=build.
+With no url given, the dump is the newest full one that USAspending lists.
 """
+import json
 import os
 import re
 import subprocess
 import sys
 import time
+import urllib.request
 
 from huggingface_hub import HfApi
 
@@ -17,9 +20,19 @@ MODES = {'speedtest': ('speedtest.py', 'cpu-basic', '30m'),
          'build': ('build.py', 'cpu-xl', '16h')}
 
 MAIN = 'abigailhaddad/usaspending-database'
+LIST_URL = 'https://api.usaspending.gov/api/v2/bulk_download/list_database_download_files/'
 MIN_MB_PER_SECOND = 8  # the same floor build.py stops itself at
 # seconds to follow a job's log. A full run outlasts a GitHub job, so watch its start only; mode=status reads it later.
 WATCH_SECONDS = {'speedtest': 40 * 60, 'check': 40 * 60, 'build': 15 * 60}
+
+
+def latest_dump_url():
+    with urllib.request.urlopen(LIST_URL, timeout=60) as response:
+        return json.load(response)['full_download_file']['url']
+
+
+def full_run_started(api):
+    return any(path.startswith('_started/') for path in api.list_repo_files(MAIN, repo_type='dataset'))
 
 
 def start_job(api, mode):
@@ -73,8 +86,8 @@ def run_mode(api, mode):
 
 
 def run_auto(api):
-    if api.file_exists(MAIN, build_marker(), repo_type='dataset'):
-        print('a full run was already started for this dump; nothing to do')
+    if full_run_started(api):
+        print('a full run was already started; nothing to do')
         return
     stage, lines = run_mode(api, 'speedtest')
     if stage != 'COMPLETED':
@@ -90,6 +103,9 @@ def run_auto(api):
 def main():
     api = HfApi(token=os.environ['HF_TOKEN'])
     mode = os.environ['MODE']
+    if not os.environ['DUMP_URL']:
+        os.environ['DUMP_URL'] = latest_dump_url()
+    print('dump', os.environ['DUMP_URL'], flush=True)
     if mode == 'auto':
         run_auto(api)
     else:

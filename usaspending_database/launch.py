@@ -1,7 +1,9 @@
-"""Start speedtest.py or build.py as a Hugging Face Job.
+"""Start speedtest.py, raw_copy.py or build.py as a Hugging Face Job.
 
 Mode auto (the daily schedule) runs the speed test and, the first time it is fast enough, starts the full build.
 It starts a full run only once, because the budget covers one. A failed build is restarted by hand with mode=build.
+While the download is slow, mode=copy saves the dump to a private dataset first. Once that copy is complete, the next
+auto run builds from it (mode=build_copy).
 With no url given, the dump is the newest full one that USAspending lists.
 """
 import json
@@ -14,16 +16,20 @@ import urllib.request
 
 from huggingface_hub import HfApi
 
+import raw_copy
+
 # script, machine, hard stop. The timeout caps the bill: cpu-basic $0.01/hour, cpu-xl $1/hour.
 MODES = {'speedtest': ('speedtest.py', 'cpu-basic', '30m'),
          'check': ('build.py', 'cpu-basic', '15m'),
-         'build': ('build.py', 'cpu-xl', '16h')}
+         'build': ('build.py', 'cpu-xl', '16h'),
+         'copy': ('raw_copy.py', 'cpu-basic', '6d'),  # at most $1.44
+         'build_copy': ('build.py', 'cpu-xl', '16h')}
 
 MAIN = 'abigailhaddad/usaspending-database'
 LIST_URL = 'https://api.usaspending.gov/api/v2/bulk_download/list_database_download_files/'
 MIN_MB_PER_SECOND = 8  # the same floor build.py stops itself at
 # seconds to follow a job's log. A full run outlasts a GitHub job, so watch its start only; mode=status reads it later.
-WATCH_SECONDS = {'speedtest': 40 * 60, 'check': 40 * 60, 'build': 15 * 60}
+WATCH_SECONDS = {'speedtest': 40 * 60, 'check': 40 * 60, 'build': 15 * 60, 'copy': 10 * 60, 'build_copy': 15 * 60}
 
 
 def latest_dump_url():
@@ -31,8 +37,19 @@ def latest_dump_url():
         return json.load(response)['full_download_file']['url']
 
 
-def full_run_started(api):
-    return any(path.startswith('_started/') for path in api.list_repo_files(MAIN, repo_type='dataset'))
+def started(api, kind):
+    return any(path.startswith('_started/') and path.endswith(f'.{kind}.txt')
+               for path in api.list_repo_files(MAIN, repo_type='dataset'))
+
+
+def finished_copy(api):
+    """The dump url of a complete private copy, or None."""
+    for path in api.list_repo_files(raw_copy.EXTRA, repo_type='dataset'):
+        if path.endswith('/manifest.json'):
+            manifest = api.hf_hub_download(raw_copy.EXTRA, path, repo_type='dataset')
+            with open(manifest) as f:
+                return json.load(f)['url']
+    return None
 
 
 def start_job(api, mode):
@@ -45,7 +62,7 @@ def start_job(api, mode):
              f'python -u /tmp/code/usaspending_database/{script}')
     job = api.run_job(image='python:3.12', command=['bash', '-c', setup],
                       env={'DUMP_URL': os.environ['DUMP_URL'], 'MINUTES': '20',
-                           'CHECK_ONLY': str(mode == 'check').lower()},
+                           'CHECK_ONLY': str(mode == 'check').lower(), 'FROM_COPY': str(mode == 'build_copy').lower()},
                       secrets={} if mode == 'speedtest' else {'HF_TOKEN': os.environ['HF_TOKEN']},
                       flavor=flavor, timeout=timeout)
     print('job id', job.id, job.url, flush=True)
@@ -70,14 +87,15 @@ def final_speed(lines):
     return speeds[-1]
 
 
-def build_marker():
-    return f"_started/{os.environ['DUMP_URL'].rsplit('/', 1)[1]}.txt"
+def start_marker(mode):
+    kind = 'copy' if mode == 'copy' else 'build'
+    return f"_started/{os.environ['DUMP_URL'].rsplit('/', 1)[1]}.{kind}.txt"
 
 
 def run_mode(api, mode):
     job = start_job(api, mode)
-    if mode == 'build':
-        api.upload_file(repo_id=MAIN, repo_type='dataset', path_in_repo=build_marker(),
+    if mode in ('build', 'copy', 'build_copy'):
+        api.upload_file(repo_id=MAIN, repo_type='dataset', path_in_repo=start_marker(mode),
                         path_or_fileobj=job.id.encode())
     stage, lines = watch_job(api, job, WATCH_SECONDS[mode])
     if stage in ('ERROR', 'CANCELED'):
@@ -86,8 +104,15 @@ def run_mode(api, mode):
 
 
 def run_auto(api):
-    if full_run_started(api):
+    if started(api, 'build'):
         print('a full run was already started; nothing to do')
+        return
+    if url := finished_copy(api):
+        os.environ['DUMP_URL'] = url
+        run_mode(api, 'build_copy')
+        return
+    if started(api, 'copy'):
+        print('a slow copy was started and is not complete; check it with mode=status')
         return
     stage, lines = run_mode(api, 'speedtest')
     if stage != 'COMPLETED':
@@ -103,6 +128,8 @@ def run_auto(api):
 def main():
     api = HfApi(token=os.environ['HF_TOKEN'])
     mode = os.environ['MODE']
+    if mode == 'build_copy':
+        os.environ['DUMP_URL'] = finished_copy(HfApi()) or sys.exit('there is no complete copy to build from')
     if not os.environ['DUMP_URL']:
         os.environ['DUMP_URL'] = latest_dump_url()
     print('dump', os.environ['DUMP_URL'], flush=True)

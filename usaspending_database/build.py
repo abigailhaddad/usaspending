@@ -26,6 +26,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+import raw_copy
+
 MAIN = 'abigailhaddad/usaspending-database'
 MAIN_TABLES = """
 rpt.award_search rpt.transaction_search_fpds rpt.transaction_search_fabs rpt.subaward_search rpt.recipient_lookup
@@ -286,7 +288,11 @@ def main():
     work = Path('/tmp/work')
     work.mkdir(parents=True, exist_ok=True)
     archive = work / dump
-    download(url, archive)
+    from_copy = os.environ.get('FROM_COPY') == 'true'
+    if from_copy:
+        raw_copy.assemble(dump, archive)
+    else:
+        download(url, archive)
 
     with zipfile.ZipFile(archive) as z:
         names = z.namelist()
@@ -355,6 +361,8 @@ def main():
         sys.exit(f'failed: {failed}, not in this dump: {missing}')
     api.super_squash_history(MAIN, repo_type='dataset')  # no old versions kept
     print('all tables done')
+    if from_copy:
+        raw_copy.delete_copy(api, dump)
 
 
 if __name__ == '__main__':

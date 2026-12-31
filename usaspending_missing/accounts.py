@@ -30,6 +30,8 @@ API = "https://api.usaspending.gov/api/v2/download/"
 YEARS = 3
 HOURS = 4
 POLL_SECONDS = 30
+# The status address can answer 404 for a download that was only just asked for.
+NOT_FOUND_POLLS = 10
 
 
 def agency_ids() -> dict[str, int]:
@@ -58,8 +60,13 @@ def ready(agency_id: int, fy: int, deadline: float) -> str | None:
     r = requests.post(API + "accounts/", json=body, timeout=120)
     r.raise_for_status()
     job = r.json()
+    not_found = 0
     while time.time() < deadline:
         s = requests.get(API + "status/", params={"file_name": job["file_name"]}, timeout=120)
+        if s.status_code == 404 and not_found < NOT_FOUND_POLLS:
+            not_found += 1
+            time.sleep(POLL_SECONDS)
+            continue
         s.raise_for_status()
         if s.json()["status"] == "finished":
             return job["file_url"]

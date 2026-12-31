@@ -3,11 +3,13 @@ import csv
 import datetime as dt
 import io
 import json
+import time
 import zipfile
 from pathlib import Path
 
 import duckdb
 import pytest
+import requests
 import yaml
 
 from usaspending_missing import accounts, evidence, lookups, mirror, notices, report, run
@@ -400,3 +402,26 @@ def test_the_workflow_commits_nothing_and_prints_no_finding():
 def test_every_column_after_the_source_is_explained():
     table = (ROOT / "usaspending_missing" / "README.md").read_text()
     assert not [c for c in report.COLUMNS[report.COLUMNS.index("source") + 1:] if f"`{c}`" not in table]
+
+
+def answers(monkeypatch, codes):
+    """A download whose status address gives these HTTP codes in turn, finished once it gives 200."""
+    def reply(code, body):
+        r = requests.Response()
+        r.status_code, r._content = code, json.dumps(body).encode()
+        return r
+    left = iter(codes)
+    monkeypatch.setattr(accounts.requests, "post", lambda *a, **k: reply(200, {"file_name": "f.zip", "file_url": "url"}))
+    monkeypatch.setattr(accounts.requests, "get", lambda *a, **k: reply(next(left), {"status": "finished"}))
+    monkeypatch.setattr(accounts.time, "sleep", lambda s: None)
+
+
+def test_status_404_just_after_asking_is_polled_again(monkeypatch):
+    answers(monkeypatch, [404, 404, 200])
+    assert accounts.ready(7, 2022, time.time() + 60) == "url"
+
+
+def test_status_404_that_stays_still_fails(monkeypatch):
+    answers(monkeypatch, [404] * (accounts.NOT_FOUND_POLLS + 1))
+    with pytest.raises(requests.HTTPError):
+        accounts.ready(7, 2022, time.time() + 60)

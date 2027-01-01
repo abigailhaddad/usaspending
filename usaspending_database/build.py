@@ -66,6 +66,10 @@ Tables from USAspending.gov's monthly Postgres database dump, as Parquet, one fo
 `_done/<table>.json` gives the dump file, row count and money totals for each table. A table with no such file
 is not loaded yet.
 
+`download/` holds account files (A, B and C) and subawards from the site's download API, not from the dump:
+one file per table and fiscal year, all columns as text. `_done/download/` gives the row count for each year
+loaded. ZIP and postal code columns are left out there too.
+
 Left out: DUNS numbers, executive names and pay, street addresses, ZIP+4, phone, fax and email columns, and the
 site's own account and log tables. Business names and addresses dated before April 4, 2022 may come from
 Dun & Bradstreet; see https://fpds.gov/help/DnB.htm before reusing them in bulk.

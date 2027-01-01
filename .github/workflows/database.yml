@@ -8,6 +8,7 @@ name: USAspending database dump
 #   build      the full run (cpu-xl, $1/hour, stops itself after 16 hours or if the download is slow)
 #   copy       save the dump to a private dataset, for a slow download (cpu-basic, stops after 6 days)
 #   build_copy the full run, reading that copy
+#   pieces     account files and subawards from the download API (cpu-basic, stops after 6 days)
 #   status     print the log of a job started earlier
 
 on:
@@ -17,7 +18,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [auto, speedtest, speedtest_runner, check, build, copy, build_copy, status]
+        options: [auto, speedtest, speedtest_runner, check, build, copy, build_copy, pieces, status]
         default: speedtest
       url:
         description: "Dump to read. Empty means the newest full dump."

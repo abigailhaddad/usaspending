@@ -4,6 +4,7 @@ Mode auto (the daily schedule) runs the speed test and, the first time it is fas
 It starts a full run only once, because the budget covers one. A failed build is restarted by hand with mode=build.
 While the download is slow, mode=copy saves the dump to a private dataset first. Once that copy is complete, the next
 auto run builds from it (mode=build_copy).
+Mode pieces runs pieces.py: account files and subawards from the download API, without the dump.
 With no url given, the dump is the newest full one that USAspending lists.
 """
 import json
@@ -23,13 +24,14 @@ MODES = {'speedtest': ('speedtest.py', 'cpu-basic', '30m'),
          'check': ('build.py', 'cpu-basic', '15m'),
          'build': ('build.py', 'cpu-xl', '16h'),
          'copy': ('raw_copy.py', 'cpu-basic', '6d'),  # at most $1.44
-         'build_copy': ('build.py', 'cpu-xl', '16h')}
+         'build_copy': ('build.py', 'cpu-xl', '16h'),
+         'pieces': ('pieces.py', 'cpu-basic', '6d')}  # at most $1.44
 
 MAIN = 'abigailhaddad/usaspending-database'
 LIST_URL = 'https://api.usaspending.gov/api/v2/bulk_download/list_database_download_files/'
 MIN_MB_PER_SECOND = 8  # the same floor build.py stops itself at
 # seconds to follow a job's log. A full run outlasts a GitHub job, so watch its start only; mode=status reads it later.
-WATCH_SECONDS = {'speedtest': 40 * 60, 'check': 40 * 60, 'build': 15 * 60, 'copy': 10 * 60, 'build_copy': 15 * 60}
+WATCH_SECONDS = {'speedtest': 40 * 60, 'check': 40 * 60, 'build': 15 * 60, 'copy': 10 * 60, 'build_copy': 15 * 60, 'pieces': 10 * 60}
 
 
 def latest_dump_url():

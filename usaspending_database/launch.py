@@ -111,8 +111,8 @@ def run_auto(api):
         os.environ['DUMP_URL'] = url
         run_mode(api, 'build_copy')
         return
-    if started(api, 'copy'):
-        print('a slow copy was started and is not complete; check it with mode=status')
+    if os.environ['SPEEDTEST'] != 'true':
+        print('no complete copy yet; the speed test runs once a day')
         return
     stage, lines = run_mode(api, 'speedtest')
     if stage != 'COMPLETED':

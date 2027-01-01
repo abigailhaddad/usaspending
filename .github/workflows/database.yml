@@ -1,6 +1,6 @@
 name: USAspending database dump
 
-# Daily at 00:17 UTC in mode auto, or by hand. Runs on Hugging Face Jobs, billed to the HF account. See usaspending_database/.
+# Hourly in mode auto, or by hand. Runs on Hugging Face Jobs, billed to the HF account. See usaspending_database/.
 #   auto       speedtest, then start the build once if the download is fast enough
 #   speedtest  read the dump for 20 minutes and print the speed (cpu-basic)
 #   speedtest_runner  read the dump for 10 minutes from the GitHub runner itself and print the speed
@@ -12,7 +12,8 @@ name: USAspending database dump
 
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17 0 * * *'  # daily, with the speed test
+    - cron: '17 1-23 * * *'  # the other hours only look for a finished copy
   workflow_dispatch:
     inputs:
       mode:
@@ -56,6 +57,7 @@ jobs:
           MODE: ${{ inputs.mode || 'auto' }}
           DUMP_URL: ${{ inputs.url }}
           JOB_ID: ${{ inputs.job_id }}
+          SPEEDTEST: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '17 0 * * *' }}
         run: |
           if [ "$MODE" = status ]; then
             python usaspending_database/status.py

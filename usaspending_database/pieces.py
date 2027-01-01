@@ -136,7 +136,7 @@ def load(api, marker, path, body, year):
         result['generated'] = status['file_name']
         if result['tables']:
             api.upload_folder(repo_id=MAIN, repo_type='dataset', folder_path=out, path_in_repo='download',
-                              delete_patterns=[f'*/fy{year}-*.parquet'])
+                              delete_patterns=[f'{t}/fy{year}-*.parquet' for t in result['tables']])
         api.upload_file(repo_id=MAIN, repo_type='dataset', path_in_repo=marker,
                         path_or_fileobj=json.dumps(result, indent=1).encode())
     print(marker, f'done, {result["rows"]:,} rows', flush=True)

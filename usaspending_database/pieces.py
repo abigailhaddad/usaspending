@@ -147,12 +147,13 @@ def main():
     api.upload_file(repo_id=MAIN, repo_type='dataset', path_in_repo='README.md', path_or_fileobj=CARD.encode())
     existing = set(api.list_repo_files(MAIN, repo_type='dataset'))
     periods = latest_periods()
-    newest = max(periods)
+    today = datetime.date.today()
+    current_year = today.year + (today.month >= 10)  # subawards don't wait for account submissions
     # subawards first: small files, so they are usable soonest
     work = [(f'_done/download/subawards_fy{year}.json', *subaward_request(year), year)
-            for year in range(newest, FIRST_YEAR['subawards'] - 1, -1)]
+            for year in range(current_year, FIRST_YEAR['subawards'] - 1, -1)]
     work += [(f'_done/download/accounts_fy{year}.json', *account_request(year, periods[year]), year)
-             for year in range(newest, FIRST_YEAR['accounts'] - 1, -1)]
+             for year in range(max(periods), FIRST_YEAR['accounts'] - 1, -1)]
     for marker, path, body, year in work:
         if marker in existing:
             print(marker, 'already loaded', flush=True)

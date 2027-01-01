@@ -1,0 +1,129 @@
+{
+ "run_on": "2026-12-31",
+ "announced_from": "2025-09-22",
+ "announced_to": "2026-09-22",
+ "checked": 425,
+ "not_found_by_award_search": 7,
+ "new_not_found": [
+  {
+   "number": "N0018926DZ004",
+   "company": "TriPoint Solutions LLC",
+   "value": 36328451,
+   "announced": "2026-01-27",
+   "link": "https://www.war.gov/News/Contracts/Contract/Article/4391076/contracts-for-jan-27-2026/",
+   "times_announced": 1,
+   "may_be_late": false,
+   "result": "not_found",
+   "control": "N0018926D0003",
+   "control_announced": "2026-01-05",
+   "near_numbers": [
+    {
+     "number": "N0018909DZ004",
+     "how": "year or type",
+     "clears": false
+    },
+    {
+     "number": "N0018917CZ004",
+     "how": "year or type",
+     "clears": false
+    },
+    {
+     "number": "N0018918FZ004",
+     "how": "year or type",
+     "clears": false
+    }
+   ]
+  },
+  {
+   "number": "FA238426CB028",
+   "company": "Blue Halo LLC",
+   "value": 19954302,
+   "announced": "2026-02-02",
+   "link": "https://www.war.gov/News/Contracts/Contract/Article/4397759/contracts-for-feb-2-2026-through-feb-4-2026/",
+   "times_announced": 1,
+   "may_be_late": false,
+   "result": "not_found",
+   "control": "FA238425CB051",
+   "control_announced": "2025-09-24",
+   "near_numbers": []
+  },
+  {
+   "number": "FA248824CB001",
+   "company": "Integrated Solutions for Systems",
+   "value": 32901795,
+   "announced": "2026-02-23",
+   "link": "https://www.war.gov/News/Contracts/Contract/Article/4412484/contracts-for-feb-23-2026/",
+   "times_announced": 1,
+   "may_be_late": false,
+   "result": "not_found",
+   "control": "FA248826CB001",
+   "control_announced": "2025-12-30",
+   "near_numbers": []
+  }
+ ],
+ "set_aside": [
+  {
+   "number": "N0003026D3019",
+   "company": "Systems Planning and Analysis Inc.",
+   "value": 500000000,
+   "announced": "2025-09-30",
+   "link": "https://www.war.gov/News/Contracts/Contract/Article/4319114/contracts-for-sep-30-2025/",
+   "times_announced": 1,
+   "may_be_late": false,
+   "result": "likely_typo",
+   "near_numbers": [
+    {
+     "number": "N0003025D3019",
+     "how": "one character",
+     "clears": true
+    }
+   ]
+  },
+  {
+   "number": "FA445225D0002",
+   "company": "TC Technology Solutions LLC",
+   "value": 27986558,
+   "announced": "2025-09-30",
+   "link": "https://www.war.gov/News/Contracts/Contract/Article/4319114/contracts-for-sep-30-2025/",
+   "times_announced": 1,
+   "may_be_late": false,
+   "result": "likely_typo",
+   "near_numbers": [
+    {
+     "number": "FA445225D0003",
+     "how": "one character",
+     "clears": true
+    }
+   ]
+  },
+  {
+   "number": "FA877226FB088",
+   "company": "Carahsoft Technology Corp.",
+   "value": 82884761,
+   "announced": "2026-08-05",
+   "link": "https://www.war.gov/News/Contracts/Contract/Article/4564890/contracts-for-aug-5-2026/",
+   "times_announced": 1,
+   "may_be_late": false,
+   "result": "likely_typo",
+   "near_numbers": [
+    {
+     "number": "FA872626FB088",
+     "how": "office code",
+     "clears": true
+    }
+   ]
+  },
+  {
+   "number": "W31P4Q26F0040",
+   "company": "Raytheon Co.",
+   "value": 38378404,
+   "announced": "2026-08-27",
+   "link": "https://www.war.gov/News/Contracts/Contract/Article/4584771/contracts-for-aug-27-2026/",
+   "times_announced": 1,
+   "may_be_late": true,
+   "result": "in_fpds_only"
+  }
+ ],
+ "appeared_since_listed": [],
+ "vanished_again": []
+}

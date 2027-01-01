@@ -12,6 +12,7 @@ data/
 !tests/fixtures/**/*.csv
 # the duplicates report (usaspending_digest/duplicates.py)
 !reports/duplicates/*.csv
+!usaspending_lookup/not_found.csv
 
 # private — not for the public mirror
 docs/PROPOSAL.md

@@ -1,0 +1,15 @@
+{
+  "dataset": "datasets/abigailhaddad/dod-daily-contracts/data",
+  "min_age_days": 100,
+  "lookback_days": 365,
+  "max_dataset_age_days": 14,
+  "controls_to_try": 20,
+  "control_within_days": 365,
+  "waiver_office_prefixes": ["HM0", "HM1", "HHM", "HMM4", "H98230", "NRO"],
+  "keywords": [
+    "artificial intelligence", "machine learning", "large language model", "computer vision", "algorithm", "algorithms",
+    "software", "data analytics", "data analysis", "data science", "data management", "data platform",
+    "data integration", "cloud computing", "cloud services"
+  ],
+  "case_sensitive_keywords": ["AI", "AI/ML"]
+}

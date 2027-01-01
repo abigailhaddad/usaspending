@@ -1,0 +1,34 @@
+name: Contract announcement lookup
+
+on:
+  schedule:
+    - cron: '41 18 17 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  lookup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        working-directory: usaspending_lookup
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python test_offline.py
+      - run: python check_controls.py
+      - run: python run.py
+      - name: Commit the results
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add not_found.csv reports
+          git commit -m "Contract lookup results"
+          git pull --rebase
+          git push

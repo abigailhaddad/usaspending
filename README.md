@@ -20,6 +20,7 @@ A pipeline that mirrors USAspending's Award Data Archive (prime contract and fin
 - Email: [.github/workflows/usaspending_digest.yml](.github/workflows/usaspending_digest.yml) runs [usaspending_digest/](usaspending_digest/); repeated rows it finds are listed in [reports/duplicates/](reports/duplicates/)
 - Email wording (topic name, subject, every sentence of the email, the methods page and the duplicates report): [usaspending_digest/text.yaml](usaspending_digest/text.yaml)
 - Award check: [.github/workflows/missing_awards.yml](.github/workflows/missing_awards.yml) runs [usaspending_missing/](usaspending_missing/) monthly, comparing large contract award notices on SAM.gov and earlier copies of the archive with what USAspending has now. The result is a run artifact
+- Announcement lookup: [.github/workflows/contract_lookup.yml](.github/workflows/contract_lookup.yml) runs [usaspending_lookup/](usaspending_lookup/) monthly, looking up contract numbers from DoD's daily announcements in USAspending and FPDS
 - Tests: [.github/workflows/test.yml](.github/workflows/test.yml)
 
 Not included: subawards and account-level data (Files A, B and C), which the static archive doesn't publish.

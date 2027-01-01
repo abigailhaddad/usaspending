@@ -3,6 +3,7 @@ name: USAspending database dump
 # Daily at 00:17 UTC in mode auto, or by hand. Runs on Hugging Face Jobs, billed to the HF account. See usaspending_database/.
 #   auto       speedtest, then start the build once if the download is fast enough
 #   speedtest  read the dump for 20 minutes and print the speed (cpu-basic)
+#   speedtest_runner  read the dump for 10 minutes from the GitHub runner itself and print the speed
 #   check      confirm the token and make the public dataset (cpu-basic)
 #   build      the full run (cpu-xl, $1/hour, stops itself after 16 hours or if the download is slow)
 #   copy       save the dump to a private dataset, for a slow download (cpu-basic, stops after 6 days)
@@ -16,7 +17,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [auto, speedtest, check, build, copy, build_copy, status]
+        options: [auto, speedtest, speedtest_runner, check, build, copy, build_copy, status]
         default: speedtest
       url:
         description: "Dump to read. Empty means the newest full dump."
@@ -42,7 +43,14 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install "huggingface_hub==2.8.0"
+      - name: Speed from this runner
+        if: inputs.mode == 'speedtest_runner'
+        env:
+          DUMP_URL: ${{ inputs.url }}
+          MINUTES: "10"
+        run: python usaspending_database/speedtest.py
       - name: Hugging Face job
+        if: inputs.mode != 'speedtest_runner'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           MODE: ${{ inputs.mode || 'auto' }}

@@ -19,6 +19,7 @@ import argparse
 import datetime
 import os
 import tempfile
+import urllib.error
 from pathlib import Path
 
 import duckdb
@@ -215,8 +216,16 @@ def main() -> int:
 
 def _explain_403(f: ArchiveFile) -> str:
     """The API names this exact file -> we are being refused (IP_BLOCKED, chain to a
-    fresh runner). It names another file or none -> ours isn't there (NOT_FOUND)."""
-    return IP_BLOCKED if full_file_name(f.award_type, f.fiscal_year, f.agency_id) == f.key else NOT_FOUND
+    fresh runner). It names another file or none -> ours isn't there (NOT_FOUND).
+    The API itself answering 403 is the same block (2027-01-01/02: it raised here,
+    so the run threw away the files it had staged and did not chain)."""
+    try:
+        listed = full_file_name(f.award_type, f.fiscal_year, f.agency_id)
+    except urllib.error.HTTPError as e:
+        if e.code != 403:
+            raise
+        return IP_BLOCKED
+    return IP_BLOCKED if listed == f.key else NOT_FOUND
 
 
 # 2026-11-10 (ported from the unmerged 2026-10-23 PR #2): an IP block chains for a

@@ -1,6 +1,7 @@
 """backfill must not signal CHAIN_NEEDED forever for files that 404."""
 import json
 import sys
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -110,3 +111,25 @@ def test_a_year_with_no_listed_files_does_not_call_every_agency_dropped(tmp_path
     }))
     out = _run([_f("001")], lambda url: NOT_FOUND, tmp_path, monkeypatch, capsys, 10)
     assert "agencies in the manifest but not in the API's list" not in out
+
+
+def test_403_from_the_api_too_is_a_block_and_keeps_staged_files(tmp_path, monkeypatch, capsys):
+    """2027-01-02: a blocked runner gets 403 from the API as well as the file host.
+    The files staged before that must still be published, and the run must chain."""
+    files = [_f("001"), _f("002")]
+
+    def dl(url):
+        if url == files[1].url:
+            return FORBIDDEN
+        p = tmp_path / "z.zip"
+        p.write_bytes(b"")
+        return Download(p, "e")
+
+    def refuse(*a):
+        raise urllib.error.HTTPError("u", 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr(backfill, "full_file_name", refuse)
+    out = _run(files, dl, tmp_path, monkeypatch, capsys, 10)
+    assert "processed 1, 1 changed files remain" in out
+    assert "CHAIN_NEEDED" in out
+    assert "ERROR" not in out

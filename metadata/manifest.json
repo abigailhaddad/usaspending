@@ -12384,20 +12384,20 @@
     "updated_at": "2027-01-02T12:02:26.017813+00:00"
   },
   "assistance/2020/382": {
-    "datestamp": "20261106",
-    "etag": "938852b349f1e2a519d4b490a00433b8",
+    "datestamp": "20261206",
+    "etag": "096ee1520c5bc913168a165ff5863add",
     "parquet_bytes": 4806,
     "parquet_key": "assistance/fiscal_year=2020/agency=382/part.parquet",
     "rows": 0,
-    "updated_at": "2026-12-02T15:47:03.003895+00:00"
+    "updated_at": "2027-01-02T12:03:54.502800+00:00"
   },
   "assistance/2020/387": {
-    "datestamp": "20261106",
-    "etag": "2c44b37a49fa269db36c1ce77b8b9484",
+    "datestamp": "20261206",
+    "etag": "28dccd28de46dae31975897baa2f5196",
     "parquet_bytes": 4806,
     "parquet_key": "assistance/fiscal_year=2020/agency=387/part.parquet",
     "rows": 0,
-    "updated_at": "2026-12-02T15:48:01.306450+00:00"
+    "updated_at": "2027-01-02T12:03:54.502800+00:00"
   },
   "assistance/2020/389": {
     "datestamp": "20261106",
